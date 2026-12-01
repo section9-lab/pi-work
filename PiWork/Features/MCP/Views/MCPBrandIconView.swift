@@ -71,8 +71,7 @@ final class MCPBrandImageStore {
         if let image = cache.object(forKey: url as NSURL) { return image }
         if let miss = misses[url], Date().timeIntervalSince(miss) < 300 { return nil }
         let task: Task<Data?, Never>
-        if let existing = tasks[url] { task = existing }
-        else {
+        if let existing = tasks[url] { task = existing } else {
             let downloader = downloader
             task = Task { await downloader.data(for: url) }
             tasks[url] = task
@@ -128,11 +127,9 @@ private actor MCPArtworkDownloader: MCPArtworkLoading {
     }
 
     func data(for url: URL) async -> Data? {
-        if active >= 4 { await withCheckedContinuation { waiters.append($0) } }
-        else { active += 1 }
+        if active >= 4 { await withCheckedContinuation { waiters.append($0) } } else { active += 1 }
         defer {
-            if waiters.isEmpty { active -= 1 }
-            else { waiters.removeFirst().resume() }
+            if waiters.isEmpty { active -= 1 } else { waiters.removeFirst().resume() }
         }
         do {
             let request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 12)

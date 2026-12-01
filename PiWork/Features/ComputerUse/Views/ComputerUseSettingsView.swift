@@ -47,8 +47,7 @@ struct ComputerUseSettingsView: View {
                         }
                     }
                     Button(L10n.string("computer_use.apply")) {
-                        if store.isActive { presentsRestartChoice = true }
-                        else { Task { await store.action("recheck") } }
+                        if store.isActive { presentsRestartChoice = true } else { Task { await store.action("recheck") } }
                     }
                     .disabled(!store.enabled || store.isWorking || store.isTesting)
                     if store.isActive {

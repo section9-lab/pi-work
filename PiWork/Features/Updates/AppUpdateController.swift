@@ -381,8 +381,10 @@ final class AppUpdateController: NSObject, ObservableObject, SPUUserDriver, SPUU
         installPreparedUpdate()
     }
 
-    func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool,
-                             retryTerminatingApplication: @escaping () -> Void) {
+    func showInstallingUpdate(
+        withApplicationTerminated applicationTerminated: Bool,
+        retryTerminatingApplication: @escaping () -> Void
+    ) {
         state = .installing
         retryRelaunch = applicationTerminated ? nil : retryTerminatingApplication
         canRetryRelaunch = !applicationTerminated

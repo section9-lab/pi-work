@@ -93,8 +93,7 @@ struct RTKSettingsView: View {
             HStack {
                 Button(L10n.string(snapshot.updateAvailable ? "rtk.update" : "rtk.check_updates")) {
                     Task {
-                        if snapshot.updateAvailable { await store.action("update") }
-                        else { await store.load(checkLatest: true) }
+                        if snapshot.updateAvailable { await store.action("update") } else { await store.load(checkLatest: true) }
                     }
                 }
                 .disabled(store.isBusy || (!snapshot.supported && snapshot.updateAvailable))

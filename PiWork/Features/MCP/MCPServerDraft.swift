@@ -71,9 +71,7 @@ struct MCPServerDraft {
     }
 
     var validationError: MCPDraftError? {
-        do { _ = try configurationJSON(); return nil }
-        catch let error as MCPDraftError { return error }
-        catch { return .invalidJSON }
+        do { _ = try configurationJSON(); return nil } catch let error as MCPDraftError { return error } catch { return .invalidJSON }
     }
 
     func configurationJSON(validate: Bool = true) throws -> String {
@@ -128,7 +126,7 @@ struct MCPServerDraft {
             let key = String(line[..<separator]).trimmingCharacters(in: .whitespaces)
             var value = String(line[line.index(after: separator)...]).trimmingCharacters(in: .whitespaces)
             if !headers, value.count >= 2,
-               (value.first == "\"" && value.last == "\"" || value.first == "'" && value.last == "'") {
+               value.first == "\"" && value.last == "\"" || value.first == "'" && value.last == "'" {
                 value = String(value.dropFirst().dropLast())
             }
             return MCPKeyValue(key: key, value: value)

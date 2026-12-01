@@ -1746,8 +1746,8 @@ final class SessionStoreReducerTests: XCTestCase {
             var messageText = ""
             let start = CFAbsoluteTimeGetCurrent()
             for _ in 0..<deltas {
-                messageText = messageText + "0123456789abcdef"
-                transcriptText = transcriptText + "0123456789abcdef"
+                messageText += "0123456789abcdef"
+                transcriptText += "0123456789abcdef"
             }
             _ = (transcriptText.count, messageText.count)
             return CFAbsoluteTimeGetCurrent() - start

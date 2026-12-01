@@ -46,7 +46,7 @@ struct CompactionActivityView: View {
 /// A durable timeline event. Its identity is the persisted compaction entry ID.
 struct CompactionRecordView: View {
     let compaction: AgentHostCompaction
-    var onRetry: (() -> Void)? = nil
+    var onRetry: (() -> Void)?
     @State private var isExpanded = false
     @State private var isCopied = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

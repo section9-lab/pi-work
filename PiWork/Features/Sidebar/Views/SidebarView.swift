@@ -60,13 +60,13 @@ struct SidebarView: View {
     var workSessionsByProjectPath: [String: [AgentHostSessionSummary]] = [:]
     var activeSessionIDs: Set<String> = []
     var unreadSessionIDs: Set<String> = []
-    var selectedWorkSidebarItem: WorkSidebarItem? = nil
-    var pendingWorkSidebarItem: WorkSidebarItem? = nil
+    var selectedWorkSidebarItem: WorkSidebarItem?
+    var pendingWorkSidebarItem: WorkSidebarItem?
     var onSelectWorkSession: (PiProject, AgentHostSessionSummary) -> Void = { _, _ in }
     var onDeleteWorkSession: (PiProject, AgentHostSessionSummary) -> Void = { _, _ in }
     var onDeleteWorkProject: (PiProject) -> Void = { _ in }
     var onSelectCustomDestination: (SidebarCustomDestination?) -> Void = { _ in }
-    var updateController: AppUpdateController? = nil
+    var updateController: AppUpdateController?
 
     @State private var selectedCustomDestination: SidebarCustomDestination?
     @State private var projectDisclosureState = ProjectDisclosureState()

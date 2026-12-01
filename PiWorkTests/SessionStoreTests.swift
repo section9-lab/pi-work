@@ -916,7 +916,7 @@ final class SessionStoreTests: XCTestCase {
 
         for _ in 0..<150 {
             if viewport.frames.count >= TranscriptWindowNavigation.maximumCount,
-               AssistantMarkdownDiagnostics.renderedTexts(after: checkpoint).count > 0 { break }
+               !AssistantMarkdownDiagnostics.renderedTexts(after: checkpoint).isEmpty { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         XCTAssertGreaterThan(

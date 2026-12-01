@@ -45,7 +45,7 @@ struct MCPActionLabel: View {
 struct MCPField<Content: View>: View {
     let title: String
     var required = false
-    var hint: String? = nil
+    var hint: String?
     @ViewBuilder var content: () -> Content
     var body: some View {
         VStack(alignment: .leading, spacing: MCPMetrics.fieldSpacing) {
@@ -67,8 +67,7 @@ struct MCPInput: View {
     @FocusState private var focused: Bool
     var body: some View {
         Group {
-            if secure { SecureField(placeholder, text: $text) }
-            else { TextField(placeholder, text: $text) }
+            if secure { SecureField(placeholder, text: $text) } else { TextField(placeholder, text: $text) }
         }
         .textFieldStyle(.plain)
         .focused($focused)

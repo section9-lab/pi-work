@@ -123,7 +123,7 @@ struct SessionTranscriptMessage: Equatable, Identifiable {
     let role: AgentHostSessionMessageRole
     var parts: [SessionTranscriptPart]
     let timestamp: String
-    var compaction: AgentHostCompaction? = nil
+    var compaction: AgentHostCompaction?
 }
 
 enum SessionAttachmentState: Equatable {
@@ -168,7 +168,7 @@ struct SessionRecord: Equatable, Identifiable {
     var acpState: AgentHostACPSessionState
     var queuedInputs: [AgentHostQueuedInput] = []
     var recoveredInputs: [AgentHostQueuedInput] = []
-    var compaction: AgentHostCompaction? = nil
+    var compaction: AgentHostCompaction?
     var attachmentState: SessionAttachmentState = .attached
 }
 

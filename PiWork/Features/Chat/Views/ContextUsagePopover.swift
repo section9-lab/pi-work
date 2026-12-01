@@ -6,9 +6,9 @@ import SwiftUI
 struct ContextUsagePopover: View {
     let presentation: ContextUsagePresentation?
     let cost: AgentHostACPSessionCost?
-    var responseModel: String? = nil
+    var responseModel: String?
     var canCompact = false
-    var onCompact: ((String?) -> Void)? = nil
+    var onCompact: ((String?) -> Void)?
     @State private var showsCompactionForm = false
     @State private var instructions = ""
 

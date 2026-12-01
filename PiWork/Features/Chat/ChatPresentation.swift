@@ -166,7 +166,7 @@ struct PiChatMessage: Identifiable, Equatable {
     let parts: [SessionTranscriptPart]
     let timestamp: Date?
     var isStreaming: Bool
-    var compaction: AgentHostCompaction? = nil
+    var compaction: AgentHostCompaction?
 
     var text: String {
         parts.map { part in

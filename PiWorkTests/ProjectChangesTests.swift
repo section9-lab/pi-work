@@ -259,7 +259,7 @@ private final class ProjectReviewLayoutHarness: ObservableObject {
 }
 
 private struct ProjectReviewSidebarFrameKey: PreferenceKey {
-    static var defaultValue: CGRect? = nil
+    static var defaultValue: CGRect?
     static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
         if let next = nextValue() { value = next }
     }

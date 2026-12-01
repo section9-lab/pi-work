@@ -17,7 +17,7 @@ struct UserAccountPopover: View {
     let accountName: String
     let accountSubtitle: String
     let accountInitial: String
-    var accountAvatarURL: URL? = nil
+    var accountAvatarURL: URL?
     /// Local sessions have no account to sign out of, so the last row becomes
     /// the way back into sign-in.
     var isLocalMode: Bool = false

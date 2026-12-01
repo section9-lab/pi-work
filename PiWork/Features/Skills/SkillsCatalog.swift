@@ -1136,8 +1136,7 @@ struct NpxSkillsInstaller: SkillsInstalling {
         executableURL: URL,
         arguments: [String]
     ) async throws {
-        try await withCheckedThrowingContinuation {
-            (continuation: CheckedContinuation<Void, Error>) in
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
                 let output = Pipe()
@@ -1630,8 +1629,7 @@ struct TrashInstalledSkillRemover: InstalledSkillRemoving {
     }
 
     private static func recycleWithWorkspace(_ urls: [URL]) async throws {
-        try await withCheckedThrowingContinuation {
-            (continuation: CheckedContinuation<Void, Error>) in
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             NSWorkspace.shared.recycle(urls) { _, error in
                 if let error {
                     continuation.resume(throwing: error)

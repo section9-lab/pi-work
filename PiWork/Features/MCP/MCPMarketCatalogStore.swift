@@ -78,8 +78,7 @@ final class MCPMarketCatalogStore: ObservableObject {
     }
 
     func retry() async {
-        if failedContinuation { await loadMore() }
-        else { await load(search: query, refresh: true) }
+        if failedContinuation { await loadMore() } else { await load(search: query, refresh: true) }
     }
 
     func preset(for server: MCPServer) -> MCPMarketPreset? {

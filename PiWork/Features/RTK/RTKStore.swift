@@ -45,8 +45,7 @@ final class RTKStore: ObservableObject {
     }
 
     func retry() async {
-        if let failedAction { await action(failedAction) }
-        else { await load(checkLatest: true) }
+        if let failedAction { await action(failedAction) } else { await load(checkLatest: true) }
     }
 }
 

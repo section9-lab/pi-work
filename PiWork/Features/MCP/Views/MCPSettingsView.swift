@@ -168,7 +168,7 @@ struct MCPSettingsView: View {
 private struct MCPEditorTarget: Identifiable {
     let id = UUID()
     let server: MCPServer?
-    var initialDraft: MCPServerDraft? = nil
+    var initialDraft: MCPServerDraft?
     var setupNotes: [String] = []
 }
 
@@ -234,8 +234,7 @@ private struct MCPServerCard: View {
                     .accessibilityLabel("\(L10n.string("mcp.more")): \(server.name)")
                 }
                 HStack(spacing: MCPMetrics.fieldSpacing) {
-                    if server.enabled && server.status == "connecting" { ProgressView().controlSize(.mini) }
-                    else { Circle().fill(statusColor).frame(width: 6, height: 6).accessibilityHidden(true) }
+                    if server.enabled && server.status == "connecting" { ProgressView().controlSize(.mini) } else { Circle().fill(statusColor).frame(width: 6, height: 6).accessibilityHidden(true) }
                     Text(status).foregroundStyle(statusColor)
                     Text("·").foregroundStyle(.tertiary)
                     Text(server.transport == "stdio" ? "STDIO" : "HTTP").foregroundStyle(.secondary)

@@ -146,7 +146,9 @@ struct OnboardingLoginView: View {
 
     private var pickerStep: some View {
         VStack(spacing: 12) {
-            Button(action: { Task { await authSession.signInWithGoogle() } }) {
+            Button {
+                Task { await authSession.signInWithGoogle() }
+            } label: {
                 HStack(spacing: 9) {
                     GoogleGlyph()
                     Text(L10n.string("onboarding.google"))
@@ -170,10 +172,10 @@ struct OnboardingLoginView: View {
             }
             .padding(.vertical, 2)
 
-            Button(action: {
+            Button {
                 authSession.clearLastError()
                 step = .emailInput
-            }) {
+            } label: {
                 HStack(spacing: 9) {
                     Image(systemName: "envelope")
                         .font(.system(size: 13))

@@ -50,7 +50,7 @@ struct MCPImportParameters: Encodable {
 struct MCPActionParameters: Encodable {
     let name: String
     let action: String
-    var redirectURL: String? = nil
+    var redirectURL: String?
 }
 
 protocol MCPServicing: Actor {

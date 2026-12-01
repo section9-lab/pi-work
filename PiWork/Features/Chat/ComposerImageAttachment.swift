@@ -378,8 +378,7 @@ final class ComposerTextView: NSTextView {
     ) -> Bool {
         if
             item.action == #selector(paste(_:)),
-            !ComposerImagePasteboard.sources(from: .general).isEmpty
-        {
+            !ComposerImagePasteboard.sources(from: .general).isEmpty {
             return true
         }
         return super.validateUserInterfaceItem(item)

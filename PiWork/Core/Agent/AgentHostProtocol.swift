@@ -372,8 +372,8 @@ struct AgentHostSessionUsageChangedPayload: Equatable {
     let used: Int
     let size: Int
     let cost: AgentHostACPSessionCost?
-    var responseModel: String? = nil
-    var contextUsage: AgentHostContextUsage? = nil
+    var responseModel: String?
+    var contextUsage: AgentHostContextUsage?
 }
 
 struct AgentHostSessionAvailableCommandsChangedPayload: Equatable {
@@ -652,8 +652,8 @@ struct AgentHostSessionToolStartedPayload: Decodable, Equatable {
     let toolCallId: String
     let toolName: String
     let summary: String
-    var content: [AgentHostACPToolCallContent]? = nil
-    var rawInput: AgentHostJSONValue? = nil
+    var content: [AgentHostACPToolCallContent]?
+    var rawInput: AgentHostJSONValue?
 }
 
 struct AgentHostSessionToolUpdatedPayload: Decodable, Equatable {
@@ -663,8 +663,8 @@ struct AgentHostSessionToolUpdatedPayload: Decodable, Equatable {
     let toolCallId: String
     let toolName: String
     let output: String
-    var content: [AgentHostACPToolCallContent]? = nil
-    var rawOutput: AgentHostJSONValue? = nil
+    var content: [AgentHostACPToolCallContent]?
+    var rawOutput: AgentHostJSONValue?
 }
 
 struct AgentHostSessionToolCompletedPayload: Decodable, Equatable {
@@ -2448,18 +2448,6 @@ struct AgentHostSessionOpenParameters: Encodable, Equatable {
     let cwd: String
     let sessionDirectory: String?
     let profile: AgentHostSessionProfile
-
-    init(
-        sessionId: String,
-        cwd: String,
-        sessionDirectory: String?,
-        profile: AgentHostSessionProfile
-    ) {
-        self.sessionId = sessionId
-        self.cwd = cwd
-        self.sessionDirectory = sessionDirectory
-        self.profile = profile
-    }
 }
 
 struct AgentHostACPSessionOpenParameters: Encodable, Equatable {
@@ -2586,7 +2574,7 @@ struct AgentHostInputQueuePayload: Decodable, Equatable {
     let sessionId: String
     let sequence: Int
     let inputs: [AgentHostQueuedInput]
-    var recoveredInputs: [AgentHostQueuedInput]? = nil
+    var recoveredInputs: [AgentHostQueuedInput]?
 }
 
 struct AgentHostInputDeliveredPayload: Decodable, Equatable {
@@ -3175,12 +3163,12 @@ struct AgentHostCompaction: Decodable, Equatable, Identifiable {
     let status: Status
     let reason: Reason?
     let timestamp: String
-    var summary: String? = nil
-    var tokensBefore: Int? = nil
-    var estimatedTokensAfter: Int? = nil
-    var cost: AgentHostACPSessionCost? = nil
-    var errorMessage: String? = nil
-    var willRetry: Bool? = nil
+    var summary: String?
+    var tokensBefore: Int?
+    var estimatedTokensAfter: Int?
+    var cost: AgentHostACPSessionCost?
+    var errorMessage: String?
+    var willRetry: Bool?
 }
 
 struct AgentHostCompactionChangedPayload: Decodable, Equatable {
@@ -3207,11 +3195,11 @@ struct AgentHostSessionMessage: Decodable, Equatable, Identifiable {
     let toolCallId: String?
     let toolName: String?
     let isError: Bool?
-    var toolOutputTruncated: Bool? = nil
-    var toolOutputBytes: Int? = nil
-    var responseModel: String? = nil
-    var rawOutput: AgentHostJSONValue? = nil
-    var compaction: AgentHostCompaction? = nil
+    var toolOutputTruncated: Bool?
+    var toolOutputBytes: Int?
+    var responseModel: String?
+    var rawOutput: AgentHostJSONValue?
+    var compaction: AgentHostCompaction?
 }
 
 struct AgentHostSessionHistory: Decodable, Equatable {
@@ -3247,8 +3235,8 @@ struct AgentHostSessionSnapshotResult: Decodable, Equatable {
     let extensionWidgets: [String: AgentHostExtensionWidget]?
     let plan: [AgentHostACPPlanEntry]?
     let queuedInputs: [AgentHostQueuedInput]?
-    var usage: AgentHostSessionUsageSnapshot? = nil
-    var compaction: AgentHostCompaction? = nil
+    var usage: AgentHostSessionUsageSnapshot?
+    var compaction: AgentHostCompaction?
 
     init(
         session: AgentHostSessionDescriptor,

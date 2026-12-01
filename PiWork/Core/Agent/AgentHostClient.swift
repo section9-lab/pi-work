@@ -234,8 +234,7 @@ actor AgentHostClient {
         let request = AgentHostRequest(id: id, method: method, params: params)
         let line = try request.encodedLine()
         let responseData = try await withTaskCancellationHandler(operation: {
-            try await withCheckedThrowingContinuation {
-                (continuation: CheckedContinuation<Data, Error>) in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
                 guard !Task.isCancelled else {
                     continuation.resume(throwing: CancellationError())
                     return

@@ -781,10 +781,11 @@ struct ChatView: View {
             loadingToolOutputIDs: loadingToolOutputIDs,
             onLoadToolOutput: loadToolOutput,
             canRetryCompaction: snapshot.compaction != nil && canCompact,
-            onRetryCompaction: { compactContext(nil) }
-        ) { approval, decision in
-            resolve(approval: approval, decision: decision)
-        }
+            onRetryCompaction: { compactContext(nil) },
+            onResolve: { approval, decision in
+                resolve(approval: approval, decision: decision)
+            }
+        )
         .equatable()
         }
         .background {
@@ -978,8 +979,7 @@ struct ChatView: View {
             defer {
                 if historyPrefetchID == id { historyPrefetchTask = nil; historyPrefetchID = nil }
             }
-            do { _ = try await sessionStore.loadEarlierMessages(sessionId: sessionID) }
-            catch { /* Preserve current history; an explicit wheel/click can retry. */ }
+            do { _ = try await sessionStore.loadEarlierMessages(sessionId: sessionID) } catch { /* Preserve current history; an explicit wheel/click can retry. */ }
         }
     }
 
@@ -1337,8 +1337,7 @@ struct ChatView: View {
                             Spacer()
                             Button(L10n.string("chat.input_queue.clear")) {
                                 Task {
-                                    do { try await sessionStore.clearInputQueue(sessionId: record.id) }
-                                    catch { actionFailure = AgentErrorPresentation(error) }
+                                    do { try await sessionStore.clearInputQueue(sessionId: record.id) } catch { actionFailure = AgentErrorPresentation(error) }
                                 }
                             }
                             .disabled(composerDrafts.isSubmitting(sessionID: record.id))
@@ -1776,16 +1775,14 @@ struct ChatView: View {
         actionFailure = nil
         Task {
             defer { compactionRequests.remove(sessionId) }
-            do { try await sessionStore.compact(sessionId: sessionId, instructions: instructions) }
-            catch { if activeSessionId == sessionId { actionFailure = AgentErrorPresentation(error) } }
+            do { try await sessionStore.compact(sessionId: sessionId, instructions: instructions) } catch { if activeSessionId == sessionId { actionFailure = AgentErrorPresentation(error) } }
         }
     }
 
     private func cancelCompaction() {
         guard let sessionId = activeSessionId else { return }
         Task {
-            do { try await sessionStore.cancelCompaction(sessionId: sessionId) }
-            catch { if activeSessionId == sessionId { actionFailure = AgentErrorPresentation(error) } }
+            do { try await sessionStore.cancelCompaction(sessionId: sessionId) } catch { if activeSessionId == sessionId { actionFailure = AgentErrorPresentation(error) } }
         }
     }
 
@@ -2038,8 +2035,7 @@ final class PromptRailPresentationCache: ObservableObject {
                 guard rect.maxY > 0, rect.minY < height else { return nil }
                 return window.sourceMessageIDsByPartID[part.id]
             }
-            if !visibleParts.isEmpty { ids += visibleParts }
-            else if let span = window.sourceSpans[message.id] { ids += [span.firstID, span.lastID] }
+            if !visibleParts.isEmpty { ids += visibleParts } else if let span = window.sourceSpans[message.id] { ids += [span.firstID, span.lastID] }
         }
         let indices = ids.compactMap { window.sourcePositions[$0] ?? window.sourceIDs.firstIndex(of: $0) }
         guard let first = indices.min(), let last = indices.max() else { return nil }
@@ -2289,8 +2285,7 @@ final class TranscriptUserScrollObserverView: NSView {
         }
         isUserScrolling = true
         scrollDirection = direction
-        if scrollDirection > 0 { pendingReachedTop = false }
-        else { pendingReachedBottom = false }
+        if scrollDirection > 0 { pendingReachedTop = false } else { pendingReachedBottom = false }
         onUserScroll()
         reportScrollPosition()
         // Also sample after the wheel has actually moved the clip view, including
@@ -2433,11 +2428,11 @@ private struct SessionComposer: View {
     let extensionStatuses: [String: String]
     let extensionWidgets: [String: AgentHostExtensionWidget]
     let cost: AgentHostACPSessionCost?
-    var responseModel: String? = nil
-    var compaction: AgentHostCompaction? = nil
+    var responseModel: String?
+    var compaction: AgentHostCompaction?
     var canCompact = false
-    var onCompact: ((String?) -> Void)? = nil
-    var onCancelCompaction: (() -> Void)? = nil
+    var onCompact: ((String?) -> Void)?
+    var onCancelCompaction: (() -> Void)?
     let selectedThinkingLevel: AgentHostThinkingLevel?
     let availableThinkingLevels: [AgentHostThinkingLevel]
     let modelOptions: AgentHostModelOptions
@@ -2465,7 +2460,7 @@ private struct SessionComposer: View {
     let onRemoveImage: (UUID) -> Void
     let onSend: () -> Void
     let onStop: () -> Void
-    var computerUseStore: ComputerUseStore? = nil
+    var computerUseStore: ComputerUseStore?
 
     private let cornerRadius = AppCornerRadius.panel
 
@@ -3864,9 +3859,9 @@ struct SessionActivityPanel: View {
 private struct ContextUsageIndicator: View {
     let usage: AgentHostContextUsage?
     let cost: AgentHostACPSessionCost?
-    var responseModel: String? = nil
+    var responseModel: String?
     var canCompact = false
-    var onCompact: ((String?) -> Void)? = nil
+    var onCompact: ((String?) -> Void)?
     @State private var isContextUsagePresented = false
 
     private var presentation: ContextUsagePresentation? {
@@ -4434,7 +4429,7 @@ private struct ChatMessageRow: View, Equatable {
     let loadingToolOutputIDs: Set<String>
     let onLoadToolOutput: (SessionToolRecord) -> Void
     var canRetryCompaction = false
-    var onRetryCompaction: (() -> Void)? = nil
+    var onRetryCompaction: (() -> Void)?
     let onResolve: (AgentHostApprovalRequest, AgentHostApprovalDecision) -> Void
 
     @State private var isMessageCopied = false
@@ -5367,7 +5362,7 @@ private struct ToolDiffBlock: View {
     let path: String
     let oldText: String?
     let newText: String
-    var prepared: ToolDiffPresentation? = nil
+    var prepared: ToolDiffPresentation?
 
     @StateObject private var diffCache = ToolDiffPresentationCache()
     @State private var isHovered = false

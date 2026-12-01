@@ -231,8 +231,7 @@ struct MCPEditorView: View {
 
     private func switchMode() {
         do {
-            if jsonMode { try draft.applyJSON(rawJSON) }
-            else { rawJSON = try draft.configurationJSON(validate: false) }
+            if jsonMode { try draft.applyJSON(rawJSON) } else { rawJSON = try draft.configurationJSON(validate: false) }
             jsonMode.toggle()
             localError = nil
         } catch { localError = error.localizedDescription }

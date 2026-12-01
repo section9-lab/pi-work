@@ -110,8 +110,7 @@ final class MCPStore: ObservableObject {
             apply(try await operation())
             await checkUnverifiedServers()
             return true
-        }
-        catch { errorMessage = error.localizedDescription; return false }
+        } catch { errorMessage = error.localizedDescription; return false }
     }
 
     /// Checks only approved, enabled configurations. The Host starts each probe
@@ -123,8 +122,7 @@ final class MCPStore: ObservableObject {
         }
         for server in candidates {
             guard !Task.isCancelled else { return }
-            do { apply(try await service.performMCPAction(MCPActionParameters(name: server.name, action: "check"))) }
-            catch { errorMessage = error.localizedDescription }
+            do { apply(try await service.performMCPAction(MCPActionParameters(name: server.name, action: "check"))) } catch { errorMessage = error.localizedDescription }
         }
     }
 
