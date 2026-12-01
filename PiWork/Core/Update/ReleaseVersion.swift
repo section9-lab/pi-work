@@ -41,13 +41,15 @@ struct ReleaseVersion: Comparable {
 
 enum AppArchitecture: String {
     case arm64
-    case x86_64
+    /// Intel builds keep the `x86_64` archive name; the case name follows the
+    /// Swift identifier rules instead of repeating the ABI spelling.
+    case intel = "x86_64"
 
     static var current: AppArchitecture {
 #if arch(arm64)
         return .arm64
 #elseif arch(x86_64)
-        return .x86_64
+        return .intel
 #else
 #error("PiWork updates support only arm64 and x86_64 macOS builds")
 #endif

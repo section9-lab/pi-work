@@ -51,7 +51,7 @@ struct MCPField<Content: View>: View {
         VStack(alignment: .leading, spacing: MCPMetrics.fieldSpacing) {
             HStack(spacing: 4) {
                 Text(title).font(.system(.body, weight: .medium))
-                if required { Text("*").foregroundStyle(.red).accessibilityLabel(L10n.string("mcp.required")) }
+                if required { Text(verbatim: "*").foregroundStyle(.red).accessibilityLabel(L10n.string("mcp.required")) }
             }
             content()
             if let hint { Text(hint).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }

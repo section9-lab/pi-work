@@ -626,14 +626,14 @@ private struct InstalledExtensionRow: View {
                         ? L10n.string("extensions.installed.enabled")
                         : L10n.string("extensions.installed.disabled"))
 
-                    Text("·")
+                    Text(verbatim: "·")
 
                     Text(package.scope == .user
                         ? L10n.string("extensions.installed.user_scope")
                         : L10n.string("extensions.installed.project_scope"))
 
                     if package.filtered && package.enabled {
-                        Text("·")
+                        Text(verbatim: "·")
                         Text(L10n.string("extensions.installed.filtered"))
                     }
                 }

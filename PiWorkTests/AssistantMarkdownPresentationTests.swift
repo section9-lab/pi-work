@@ -143,7 +143,7 @@ final class AssistantMarkdownPresentationTests: XCTestCase {
         XCTAssertGreaterThan(segments.count, 5)
 
         func height<V: View>(_ view: V) -> CGFloat {
-            let host = NSHostingView(rootView: AnyView(view.frame(width: 520)))
+            let host = NSHostingView(rootView: view.frame(width: 520))
             host.frame = NSRect(x: 0, y: 0, width: 520, height: 8000)
             for _ in 0..<4 {
                 RunLoop.current.run(until: Date())

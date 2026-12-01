@@ -70,11 +70,18 @@ case "$mode" in
     python3 "$GATE" check --partial --report "$report" --budget "$BUDGET" --root "$ROOT"
     ;;
   staged)
+    # Lint the same set as `all`: the config's `included` paths. Explicit file
+    # arguments bypass `included`, so staging a `scripts/*.swift` harness used
+    # to fail the gate with violations that CI never reports.
     changed=()
     while IFS= read -r file; do
-      if [ -f "$file" ]; then
-        changed+=("$file")
-      fi
+      case "$file" in
+        PiWork/*|PiWorkTests/*)
+          if [ -f "$file" ]; then
+            changed+=("$file")
+          fi
+          ;;
+      esac
     done < <(git diff --cached --name-only --diff-filter=ACMR -- '*.swift')
     if [ "${#changed[@]}" -eq 0 ]; then
       exit 0

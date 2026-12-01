@@ -311,7 +311,7 @@ struct ProjectChangesView: View {
                 Text(L10n.string("changes.title")).font(.headline)
                 HStack(spacing: 8) {
                     Text(project.name)
-                    if let snapshot { Text("·"); Text(snapshot.branch) }
+                    if let snapshot { Text(verbatim: "·"); Text(snapshot.branch) }
                 }.font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Spacer()

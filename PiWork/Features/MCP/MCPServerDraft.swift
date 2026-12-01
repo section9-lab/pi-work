@@ -106,7 +106,7 @@ struct MCPServerDraft {
             object["timeout"] = value
         }
         let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-        return String(decoding: data, as: UTF8.self)
+        return String(data: data, encoding: .utf8) ?? "{}"
     }
 
     static func pastedPairs(_ text: String, headers: Bool) throws -> [MCPKeyValue] {

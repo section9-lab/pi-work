@@ -242,7 +242,7 @@ private struct MCPServerCard: View {
                             .accessibilityHidden(true)
                     }
                     Text(status).foregroundStyle(statusColor)
-                    Text("·").foregroundStyle(.tertiary)
+                    Text(verbatim: "·").foregroundStyle(.tertiary)
                     Text(server.transport == "stdio" ? "STDIO" : "HTTP").foregroundStyle(.secondary)
                     Spacer()
                     if !server.tools.isEmpty {

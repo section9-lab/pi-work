@@ -4362,10 +4362,11 @@ private let assistantMarkdownTheme = Theme.gitHub
     .codeBlock { configuration in
         // macOS 14+ gets a native diagram; everything else — Ventura, parse
         // failures, oversized sources — keeps the plain code block.
-        if let diagram = MermaidDiagramFactory.makeBlock(
-            language: configuration.language,
-            source: configuration.content
-        ) {
+        if #available(macOS 14, *),
+           let diagram = MermaidDiagramFactory.makeBlock(
+               language: configuration.language,
+               source: configuration.content
+           ) {
             diagram.markdownMargin(top: 0, bottom: 16)
         } else {
             assistantCodeBlock(configuration)

@@ -456,12 +456,12 @@ final class ProviderAuthStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testStoreKeepsThePromptRetryableWhenRespondingFails() async {
+    func testStoreKeepsThePromptRetryableWhenRespondingFails() async throws {
         let host = FakeProviderAuthHost(providers: [makeProvider()], failResponses: true)
         let store = ProviderAuthStore(service: host)
         await store.start()
         await store.beginAuthentication(provider: makeProvider(), method: .oauth)
-        let flowID = try! XCTUnwrap(store.flow?.id)
+        let flowID = try XCTUnwrap(store.flow?.id)
         let prompt = AgentHostAuthPromptPayload(
             flowId: flowID,
             providerId: "openai-codex",

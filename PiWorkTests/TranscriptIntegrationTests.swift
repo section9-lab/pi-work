@@ -7,8 +7,30 @@ import XCTest
 @MainActor
 final class TranscriptIntegrationTests: XCTestCase {
     @MainActor
+    private final class SurfaceLifecycle: ObservableObject {
+        @Published var isClosed = false
+    }
+    @MainActor
+    private struct ChatSurface: View {
+        let store: SessionStore
+        @ObservedObject var lifecycle: SurfaceLifecycle
+
+        var body: some View {
+            if lifecycle.isClosed {
+                EmptyView()
+            } else {
+                ChatView(
+                    mode: .work, projects: [],
+                    selectedProject: .constant(PiProject(name: "Project", path: "/tmp/project")),
+                    sessionStore: store, composerDrafts: SessionComposerDraftStore(),
+                    onAddFolder: {}
+                )
+            }
+        }
+    }
+    @MainActor
     private struct Surface {
-        let controller: NSHostingController<AnyView>
+        let controller: NSHostingController<ChatSurface>
         let window: NSWindow
         var observer: TranscriptUserScrollObserverView? {
             @MainActor func find(_ view: NSView) -> TranscriptUserScrollObserverView? {
@@ -18,7 +40,8 @@ final class TranscriptIntegrationTests: XCTestCase {
             return find(controller.view)
         }
         func close() {
-            controller.rootView = AnyView(EmptyView()); controller.view.layoutSubtreeIfNeeded()
+            controller.rootView.lifecycle.isClosed = true
+            controller.view.layoutSubtreeIfNeeded()
             window.contentViewController = nil; window.close()
         }
     }
@@ -64,9 +87,9 @@ final class TranscriptIntegrationTests: XCTestCase {
         try await wait("Store did not publish sequence \(sequence)") { store.records[session]?.lastSequence == sequence }
     }
     private func surface(_ store: SessionStore, width: CGFloat = 840, height: CGFloat = 640) -> Surface {
-        let controller = NSHostingController(rootView: AnyView(ChatView(mode: .work, projects: [],
-            selectedProject: .constant(PiProject(name: "Project", path: "/tmp/project")),
-            sessionStore: store, composerDrafts: SessionComposerDraftStore(), onAddFolder: {})))
+        let controller = NSHostingController(
+            rootView: ChatSurface(store: store, lifecycle: SurfaceLifecycle())
+        )
         let window = NSWindow(contentRect: NSRect(x: 50, y: 50, width: width, height: height),
             styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentViewController = controller

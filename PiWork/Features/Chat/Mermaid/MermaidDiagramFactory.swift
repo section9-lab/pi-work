@@ -13,15 +13,15 @@ enum MermaidDiagramFactory {
     /// `nil` means "render the plain code block": not a mermaid fence, this Mac
     /// is below macOS 14, the source exceeds the renderer's bound, or the
     /// source does not parse. Anything the user wrote stays visible either way.
-    static func makeBlock(language: String?, source: String) -> AnyView? {
+    @available(macOS 14, *)
+    static func makeBlock(language: String?, source: String) -> MermaidDiagramBlock? {
         guard MermaidAvailability.isEnabledOnThisMac,
               MermaidSource.isMermaidFence(language),
               MermaidSource.isWithinRenderLimits(source)
         else { return nil }
 
-        guard #available(macOS 14, *) else { return nil }
         guard parseGate.isRenderable(source) else { return nil }
-        return AnyView(MermaidDiagramBlock(source: source))
+        return MermaidDiagramBlock(source: source)
     }
 }
 

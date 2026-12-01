@@ -26,7 +26,7 @@ struct MCPMarketView: View {
                 Spacer(minLength: 8)
                 Link(destination: URL(string: "https://registry.modelcontextprotocol.io")!) {
                     HStack(spacing: 4) {
-                        Text("MCP Registry")
+                        Text(verbatim: "MCP Registry")
                         Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold))
                     }
                     .font(.caption).foregroundStyle(.secondary)

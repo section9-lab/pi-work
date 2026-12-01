@@ -32,7 +32,7 @@ final class AgentHostServiceTests: XCTestCase {
         XCTAssertEqual(sessions.first?.cwd, "/tmp/project")
         XCTAssertEqual(sessions.first?.title, "ACP session")
         XCTAssertEqual(sessions.first?.modifiedAt, "2026-08-28T08:00:00Z")
-        let request = try JSONSerialization.jsonObject(with: Data(contentsOf: markerURL)) as! [String: Any]
+        let request = try jsonObject(Data(contentsOf: markerURL))
         XCTAssertEqual(request["jsonrpc"] as? String, "2.0")
         XCTAssertEqual(request["method"] as? String, "session/list")
         XCTAssertEqual((request["params"] as? [String: Any])?["cwd"] as? String, "/tmp/project")
@@ -59,7 +59,7 @@ final class AgentHostServiceTests: XCTestCase {
         XCTAssertEqual(summary.path, "session-one")
         XCTAssertEqual(summary.cwd, "/tmp/project")
         XCTAssertEqual(summary.title, "New Session")
-        let request = try JSONSerialization.jsonObject(with: Data(contentsOf: markerURL)) as! [String: Any]
+        let request = try jsonObject(Data(contentsOf: markerURL))
         XCTAssertEqual(request["method"] as? String, "session/new")
         XCTAssertEqual(((request["params"] as? [String: Any])?["mcpServers"] as? [Any])?.count, 0)
     }
@@ -98,7 +98,7 @@ final class AgentHostServiceTests: XCTestCase {
 
         let requests = try String(contentsOf: markerURL, encoding: .utf8)
             .split(separator: "\n")
-            .map { try JSONSerialization.jsonObject(with: Data($0.utf8)) as! [String: Any] }
+            .map { try jsonObject(Data($0.utf8)) }
         let params = try XCTUnwrap(requests.last?["params"] as? [String: Any])
         XCTAssertEqual(params["configId"] as? String, "agent-model")
         XCTAssertEqual(params["value"] as? String, "opus")
@@ -124,8 +124,7 @@ final class AgentHostServiceTests: XCTestCase {
             requestID: "open-one"
         )
 
-        let request = try JSONSerialization.jsonObject(with: Data(contentsOf: markerURL))
-            as! [String: Any]
+        let request = try jsonObject(Data(contentsOf: markerURL))
         XCTAssertEqual(request["method"] as? String, "session/load")
     }
 
@@ -147,7 +146,7 @@ final class AgentHostServiceTests: XCTestCase {
             ],
             requestID: "prompt-one"
         )
-        let request = try JSONSerialization.jsonObject(with: Data(contentsOf: markerURL)) as! [String: Any]
+        let request = try jsonObject(Data(contentsOf: markerURL))
         XCTAssertEqual(request["method"] as? String, "session/prompt")
         let params = try XCTUnwrap(request["params"] as? [String: Any])
         XCTAssertEqual(params["sessionId"] as? String, "session-one")
@@ -271,8 +270,7 @@ final class AgentHostServiceTests: XCTestCase {
         for _ in 0..<100 where !FileManager.default.fileExists(atPath: markerURL.path) {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
-        let response = try JSONSerialization.jsonObject(with: Data(contentsOf: markerURL))
-            as! [String: Any]
+        let response = try jsonObject(Data(contentsOf: markerURL))
         XCTAssertEqual(response["id"] as? String, "permission-one")
         XCTAssertNil(response["method"])
         let outcome = ((response["result"] as? [String: Any])?["outcome"]
@@ -310,8 +308,7 @@ final class AgentHostServiceTests: XCTestCase {
         for _ in 0..<100 where !FileManager.default.fileExists(atPath: markerURL.path) {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
-        let response = try JSONSerialization.jsonObject(with: Data(contentsOf: markerURL))
-            as! [String: Any]
+        let response = try jsonObject(Data(contentsOf: markerURL))
         XCTAssertEqual(response["id"] as? String, "elicitation-one")
         XCTAssertEqual((response["result"] as? [String: Any])?["action"] as? String, "accept")
         XCTAssertEqual(
@@ -346,7 +343,7 @@ final class AgentHostServiceTests: XCTestCase {
         }
         let records = try String(contentsOf: markerURL, encoding: .utf8)
             .split(separator: "\n")
-            .map { try JSONSerialization.jsonObject(with: Data($0.utf8)) as! [String: Any] }
+            .map { try jsonObject(Data($0.utf8)) }
         XCTAssertEqual(records.count, 2)
         XCTAssertEqual(records[0]["id"] as? String, "permission-one")
         let outcome = ((records[0]["result"] as? [String: Any])?["outcome"]
@@ -374,8 +371,7 @@ final class AgentHostServiceTests: XCTestCase {
 
         XCTAssertTrue(result.closed)
         XCTAssertEqual(result.sessionId, "session-one")
-        let request = try JSONSerialization.jsonObject(with: Data(contentsOf: markerURL))
-            as! [String: Any]
+        let request = try jsonObject(Data(contentsOf: markerURL))
         XCTAssertEqual(request["method"] as? String, "session/close")
     }
 
@@ -403,7 +399,7 @@ final class AgentHostServiceTests: XCTestCase {
 
         let requests = try String(contentsOf: markerURL, encoding: .utf8)
             .split(separator: "\n")
-            .map { try JSONSerialization.jsonObject(with: Data($0.utf8)) as! [String: Any] }
+            .map { try jsonObject(Data($0.utf8)) }
         XCTAssertEqual(requests.count, 2)
         XCTAssertEqual(requests[0]["method"] as? String, "authenticate")
         XCTAssertEqual(
@@ -438,7 +434,7 @@ final class AgentHostServiceTests: XCTestCase {
         XCTAssertEqual(result.availableThinkingLevels, [.off, .high])
         let requests = try String(contentsOf: markerURL, encoding: .utf8)
             .split(separator: "\n")
-            .map { try JSONSerialization.jsonObject(with: Data($0.utf8)) as! [String: Any] }
+            .map { try jsonObject(Data($0.utf8)) }
         XCTAssertEqual(requests.count, 1)
         XCTAssertEqual(requests[0]["method"] as? String, "session/set_config_option")
         let params = requests[0]["params"] as? [String: Any]
@@ -534,8 +530,7 @@ final class AgentHostServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(result.configOptions.first?.currentValue, .boolean(true))
-        let request = try JSONSerialization.jsonObject(with: Data(contentsOf: markerURL))
-            as! [String: Any]
+        let request = try jsonObject(Data(contentsOf: markerURL))
         XCTAssertEqual(request["method"] as? String, "session/set_config_option")
         let params = request["params"] as? [String: Any]
         XCTAssertEqual(params?["configId"] as? String, "auto_approve")
@@ -560,8 +555,7 @@ final class AgentHostServiceTests: XCTestCase {
             requestID: "mode-one"
         )
 
-        let request = try JSONSerialization.jsonObject(with: Data(contentsOf: markerURL))
-            as! [String: Any]
+        let request = try jsonObject(Data(contentsOf: markerURL))
         XCTAssertEqual(request["method"] as? String, "session/set_mode")
         XCTAssertEqual(
             request["params"] as? [String: String],
@@ -605,6 +599,10 @@ final class AgentHostServiceTests: XCTestCase {
 
     private func temporaryURL(_ prefix: String) -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("pi-work-\(prefix)-\(UUID().uuidString)")
+    }
+
+    private func jsonObject(_ data: Data) throws -> [String: Any] {
+        try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
     private func acpInitializeResponse(capabilities: [String]) -> String {

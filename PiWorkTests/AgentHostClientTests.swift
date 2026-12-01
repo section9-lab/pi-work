@@ -205,8 +205,7 @@ final class AgentHostClientTests: XCTestCase {
         for _ in 0..<100 where !FileManager.default.fileExists(atPath: markerURL.path) {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
-        let response = try JSONSerialization.jsonObject(with: Data(contentsOf: markerURL))
-            as! [String: Any]
+        let response = try jsonObject(Data(contentsOf: markerURL))
         XCTAssertEqual(response["id"] as? String, "permission-1")
         let result = try XCTUnwrap(response["result"] as? [String: Any])
         let outcome = try XCTUnwrap(result["outcome"] as? [String: Any])
@@ -240,8 +239,7 @@ final class AgentHostClientTests: XCTestCase {
         for _ in 0..<100 where !FileManager.default.fileExists(atPath: markerURL.path) {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
-        let response = try JSONSerialization.jsonObject(with: Data(contentsOf: markerURL))
-            as! [String: Any]
+        let response = try jsonObject(Data(contentsOf: markerURL))
         XCTAssertEqual(response["id"] as? Int, 42)
         let result = try XCTUnwrap(response["result"] as? [String: Any])
         let outcome = try XCTUnwrap(result["outcome"] as? [String: Any])
@@ -278,8 +276,7 @@ final class AgentHostClientTests: XCTestCase {
         for _ in 0..<100 where !FileManager.default.fileExists(atPath: markerURL.path) {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
-        let response = try JSONSerialization.jsonObject(with: Data(contentsOf: markerURL))
-            as! [String: Any]
+        let response = try jsonObject(Data(contentsOf: markerURL))
         XCTAssertEqual(response["id"] as? Int, 73)
         let result = try XCTUnwrap(response["result"] as? [String: Any])
         XCTAssertEqual(result["action"] as? String, "accept")
@@ -325,4 +322,9 @@ final class AgentHostClientTests: XCTestCase {
         }
         await client.stop()
     }
+
+    private func jsonObject(_ data: Data) throws -> [String: Any] {
+        try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
 }

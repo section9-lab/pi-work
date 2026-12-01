@@ -98,7 +98,7 @@ final class AppUpdateControllerTests: XCTestCase {
 
     func testArchitecturesHaveIndependentUpdateFeeds() {
         XCTAssertEqual(AppUpdateController.feedURL(architecture: .arm64).lastPathComponent, "appcast-arm64.xml")
-        XCTAssertEqual(AppUpdateController.feedURL(architecture: .x86_64).lastPathComponent, "appcast-x86_64.xml")
+        XCTAssertEqual(AppUpdateController.feedURL(architecture: .intel).lastPathComponent, "appcast-x86_64.xml")
     }
 
     func testRunningTaskBlocksDownloadWithoutQueuingIt() {

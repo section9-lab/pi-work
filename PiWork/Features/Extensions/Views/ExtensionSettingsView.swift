@@ -255,7 +255,7 @@ private struct ExtensionPackageSummary: View {
             HStack(spacing: 6) {
                 if let version = package.version {
                     Text(verbatim: "v\(version)")
-                    Text("·")
+                    Text(verbatim: "·")
                 }
                 Text(package.scope == .user
                     ? L10n.string("extensions.installed.user_scope")

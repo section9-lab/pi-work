@@ -59,12 +59,24 @@ final class ToolDetailBlockTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(scroll.documentView).frame.width, scroll.contentView.bounds.width)
     }
 
-    private func detailView(text: String, wrapping: ToolDetailWrapping) -> AnyView {
-        AnyView(ToolDetailBlock(title: nil, text: text, wrapping: wrapping)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+    private struct DetailView: View {
+        let text: String
+        let wrapping: ToolDetailWrapping
+
+        var body: some View {
+            ToolDetailBlock(title: nil, text: text, wrapping: wrapping)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
     }
 
-    private func makeFixture(text: String, wrapping: ToolDetailWrapping) -> (window: NSWindow, host: NSHostingView<AnyView>) {
+    private func detailView(text: String, wrapping: ToolDetailWrapping) -> DetailView {
+        DetailView(text: text, wrapping: wrapping)
+    }
+
+    private func makeFixture(
+        text: String,
+        wrapping: ToolDetailWrapping
+    ) -> (window: NSWindow, host: NSHostingView<DetailView>) {
         let host = NSHostingView(rootView: detailView(text: text, wrapping: wrapping))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 500),
             styleMask: [.titled, .resizable], backing: .buffered, defer: false)

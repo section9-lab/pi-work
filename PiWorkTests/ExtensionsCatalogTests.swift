@@ -732,7 +732,7 @@ final class ExtensionsCatalogTests: XCTestCase {
     }
 
     @MainActor
-    func testInstalledExtensionsStoreTogglesPackageWithoutRemovingIt() async {
+    func testInstalledExtensionsStoreTogglesPackageWithoutRemovingIt() async throws {
         let package = AgentHostInstalledExtensionPackage(
             source: "npm:pi-agent-tools",
             scope: .user,
@@ -747,7 +747,7 @@ final class ExtensionsCatalogTests: XCTestCase {
         await store.setEnabled(package, enabled: false)
 
         XCTAssertEqual(store.packages.count, 1)
-        XCTAssertFalse(try! XCTUnwrap(store.packages.first).enabled)
+        XCTAssertFalse(try XCTUnwrap(store.packages.first).enabled)
         let actions = await service.recordedActions()
         XCTAssertEqual(
             actions,

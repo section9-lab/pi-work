@@ -37,6 +37,11 @@ struct DiffLine: Identifiable, Equatable {
 struct FileDiff {
     let lines: [DiffLine]
     let truncated: Bool
+    /// Hunk headers are a fixed grammar; the literal is a constant, so a failed
+    /// compile leaves this nil and every line stays `.metadata` instead of crashing.
+    private static let hunkHeaderExpression = try? NSRegularExpression(
+        pattern: #"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@"#
+    )
     var additions: Int { lines.filter { $0.kind == .addition }.count }
     var deletions: Int { lines.filter { $0.kind == .deletion }.count }
 
@@ -45,7 +50,6 @@ struct FileDiff {
         var old = 0
         var new = 0
         var inHunk = false
-        let expression = try! NSRegularExpression(pattern: #"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@"#)
         var lines: [DiffLine] = []
         for raw in text.split(separator: "\n", omittingEmptySubsequences: false).dropLast(text.hasSuffix("\n") ? 1 : 0) {
             let value = String(raw)
@@ -54,7 +58,9 @@ struct FileDiff {
             var newNumber: Int?
             if value.hasPrefix("diff --git ") {
                 inHunk = false
-            } else if let match = expression.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)),
+            } else if let match = Self.hunkHeaderExpression?.firstMatch(
+                in: value, range: NSRange(value.startIndex..., in: value)
+            ),
                let oldRange = Range(match.range(at: 1), in: value),
                let newRange = Range(match.range(at: 2), in: value) {
                 old = Int(value[oldRange]) ?? 0
@@ -204,7 +210,7 @@ enum ProjectChangesService {
             if chunk.count > remaining { truncated = true }
         }
         process.waitUntilExit()
-        let text = String(decoding: data, as: UTF8.self)
+        let text = String(data: data, encoding: .utf8) ?? ""
         guard allowed.contains(process.terminationStatus) else {
             throw GitFailure(message: String(text.prefix(2000)))
         }

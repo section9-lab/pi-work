@@ -11,7 +11,7 @@ struct RTKSettingsView: View {
             Section {
                 HStack(spacing: MCPMetrics.fieldSpacing) {
                     MCPGlyph(name: "Terminal")
-                    Text("RTK").font(.headline)
+                    Text(verbatim: "RTK").font(.headline)
                     Spacer()
                     if store.isBusy { ProgressView().controlSize(.small) }
                     if let version = store.snapshot?.version {

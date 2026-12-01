@@ -167,7 +167,7 @@ struct AccountAvatarImage: View {
             if let loadedImage {
                 Image(nsImage: loadedImage)
                     .resizable()
-                    .aspectRatio(contentMode: .fill)
+                    .scaledToFill()
             } else {
                 fallback
             }

@@ -107,7 +107,7 @@ struct OnboardingLoginView: View {
                         )
                     )
                     .frame(width: 54, height: 54)
-                Text("p")
+                Text(verbatim: "p")
                     .font(.system(size: 28, weight: .medium, design: .rounded))
                     .foregroundStyle(.white)
             }

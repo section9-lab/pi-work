@@ -1623,14 +1623,17 @@ enum AgentHostServerEvent: Equatable {
             }
             return nil
         }()
+        // The payload fields are known here, so legacy cases can copy them
+        // directly instead of casting the dictionary back out of `base`.
+        let payloadFields: [String: Any] = [
+            "sessionId": sessionId,
+            "sequence": sequence,
+            "turnId": turnId
+        ]
         let base: [String: Any] = [
             "version": agentHostProtocolVersion,
             "kind": "event",
-            "payload": [
-                "sessionId": sessionId,
-                "sequence": sequence,
-                "turnId": turnId
-            ]
+            "payload": payloadFields
         ]
 
         switch updateType {
@@ -1647,7 +1650,7 @@ enum AgentHostServerEvent: Equatable {
         case "agent_message_chunk", "agent_thought_chunk":
             var legacy = base
             legacy["event"] = "session.assistantContent"
-            var payload = base["payload"] as! [String: Any]
+            var payload = payloadFields
             payload["generationIndex"] = metadata?["generationIndex"] as? Int ?? 0
             payload["phase"] = metadata?["phase"] as? String ?? "delta"
             payload["contentType"] = updateType == "agent_thought_chunk" ? "thinking" : "text"
@@ -1658,7 +1661,7 @@ enum AgentHostServerEvent: Equatable {
         case "tool_call":
             var legacy = base
             legacy["event"] = "session.toolStarted"
-            var payload = base["payload"] as! [String: Any]
+            var payload = payloadFields
             payload["toolCallId"] = update["toolCallId"] as? String ?? ""
             payload["toolName"] = update["title"] as? String ?? "Tool"
             if let rawInput = update["rawInput"] as? [String: Any] {
@@ -1683,7 +1686,7 @@ enum AgentHostServerEvent: Equatable {
             legacy["event"] = status == "completed" || status == "failed"
                 ? "session.toolCompleted"
                 : "session.toolUpdated"
-            var payload = base["payload"] as! [String: Any]
+            var payload = payloadFields
             payload["toolCallId"] = update["toolCallId"] as? String ?? ""
             payload["toolName"] = update["title"] as? String
                 ?? metadata?["toolName"] as? String

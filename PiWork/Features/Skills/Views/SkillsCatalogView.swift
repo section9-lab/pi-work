@@ -656,7 +656,7 @@ private struct InstalledSkillRow: View {
                     Text(skill.isEnabled
                         ? L10n.string("skills.installed.enabled")
                         : L10n.string("skills.installed.disabled"))
-                    Text("·")
+                    Text(verbatim: "·")
                     Text(sources.map(\.title).joined(separator: " · "))
                 }
                 .font(.system(size: 9))

@@ -57,9 +57,9 @@ enum AppUpdateChecks {
             SPUNoUpdateFoundReasonKey: NSNumber(value: SPUNoUpdateFoundReason.onLatestVersion.rawValue)])
         controller.showUpdateNotFoundWithError(latest) {}
         try expect(controller.state == .upToDate, "Current version was not recognized")
-        try expect(AppUpdateController.feedURL(architecture: .arm64) != AppUpdateController.feedURL(architecture: .x86_64),
+        try expect(AppUpdateController.feedURL(architecture: .arm64) != AppUpdateController.feedURL(architecture: .intel),
                    "Architecture feeds collide")
-        let intel = AppUpdateController(architecture: .x86_64)
+        let intel = AppUpdateController(architecture: .intel)
         try expect(intel.responds(to: NSSelectorFromString("feedURLStringForUpdater:")),
                    "Sparkle cannot call the architecture feed delegate")
         let activity = CurrentValueSubject<Bool, Never>(true)

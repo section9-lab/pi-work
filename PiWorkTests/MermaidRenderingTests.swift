@@ -58,6 +58,7 @@ final class MermaidRenderingTests: XCTestCase {
         }
     }
 
+    @available(macOS 14, *)
     func testFactoryOnlyAcceptsMermaidFences() throws {
         try requireSonoma()
         XCTAssertNotNil(MermaidDiagramFactory.makeBlock(language: "mermaid", source: flowchart))
@@ -65,6 +66,7 @@ final class MermaidRenderingTests: XCTestCase {
         XCTAssertNil(MermaidDiagramFactory.makeBlock(language: nil, source: flowchart))
     }
 
+    @available(macOS 14, *)
     func testFactoryFallsBackForSourcesTheRendererRejects() throws {
         try requireSonoma()
         XCTAssertNil(MermaidDiagramFactory.makeBlock(language: "mermaid", source: "flowchart TB\n  subgraph"))
@@ -77,6 +79,7 @@ final class MermaidRenderingTests: XCTestCase {
 
     /// The wide fixture is why the block opens a scrollable sheet: at the
     /// 694pt transcript column the diagram is scaled down, never up.
+    @available(macOS 14, *)
     func testWideFixtureExceedsTheTranscriptColumn() throws {
         try requireSonoma()
         let column: CGFloat = 694

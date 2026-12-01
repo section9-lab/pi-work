@@ -64,7 +64,7 @@ struct AgentRuntimeChecks {
         try expect(!(try changed(manifest, ["apiVersion": 2])).isCompatible(appVersion: "0.1.10"), "API version ignored")
         try expect(!(try changed(manifest, ["acpVersion": 2])).isCompatible(appVersion: "0.1.10"), "ACP version ignored")
         try expect(!(try changed(manifest, ["maximumAppVersion": "0.2.0"])).isCompatible(appVersion: "0.3.0"), "upper app bound ignored")
-        let other: AppArchitecture = AppArchitecture.current == .arm64 ? .x86_64 : .arm64
+        let other: AppArchitecture = AppArchitecture.current == .arm64 ? .intel : .arm64
         try expect(!manifest.isCompatible(appVersion: "0.1.10", architecture: other), "architecture ignored")
         for patch: [String: Any] in [
             ["url": "https://evil.example/runtime.tar.gz"], ["sha256": "bad"],
