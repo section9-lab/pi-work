@@ -721,6 +721,8 @@ final class SessionComposerTests: XCTestCase {
         XCTAssertTrue(source.contains("handleEditorCommand"))
         XCTAssertTrue(source.contains("command.source.composerIcon"))
         XCTAssertTrue(source.contains("await sessionStore.slashCommands"))
+        XCTAssertTrue(source.contains("guard mode == .work, let sessionId = activeSessionId, !isLoadingSession"))
+        XCTAssertTrue(source.contains(".onChange(of: isLoadingSession)"))
     }
 
     func testModelPickerShowsAtMostFiveRowsBeforeScrolling() {

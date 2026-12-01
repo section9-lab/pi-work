@@ -22,6 +22,7 @@ struct ChatView: View {
 
     @AppStorage(RunningMessageBehavior.preferenceKey) private var runningMessageBehavior = RunningMessageBehavior.followUp.rawValue
     @State private var slashCommands: [AgentHostSlashCommand] = []
+    @State private var commandsLoadedSessionID: String?
     @State private var compactionRequests: Set<String> = []
 
     private var composerDraftKey: SessionComposerDraftKey {
@@ -290,6 +291,13 @@ struct ChatView: View {
         }
         .onChange(of: activeRecord?.attachmentState) { state in
             guard state == .attached else { return }
+            Task { await loadSlashCommands() }
+        }
+        .onChange(of: isLoadingSession) { isLoading in
+            // A provisional draft is selectable before the host registers it.
+            // Asking for its commands then fails with `session_not_found`;
+            // retry once the draft or session open has actually committed.
+            guard !isLoading, commandsLoadedSessionID != activeSessionId else { return }
             Task { await loadSlashCommands() }
         }
         .onDisappear {
@@ -1437,15 +1445,17 @@ struct ChatView: View {
     }
 
     private func loadSlashCommands() async {
-        guard mode == .work, let sessionId = activeSessionId else {
+        guard mode == .work, let sessionId = activeSessionId, !isLoadingSession else {
             slashCommands = []
             return
         }
         do {
             slashCommands = try await sessionStore.slashCommands(sessionId: sessionId)
+            commandsLoadedSessionID = sessionId
             actionFailure = nil
         } catch {
             slashCommands = []
+            commandsLoadedSessionID = nil
             actionFailure = AgentErrorPresentation(error)
         }
     }
