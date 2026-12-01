@@ -488,11 +488,15 @@ final class SkillsCatalogTests: XCTestCase {
     }
 
     func testPageParserExtractsEscapedFlightPayloadAndDeduplicatesSkills() throws {
+        // The payload is verbatim minified JS from the site; reflowing it would
+        // change the fixture, so it stays on one line.
+        // swiftlint:disable line_length
         let html = #"""
         <html><body>
         <script>self.__next_f.push([1,"5:[{\"source\":\"openai/skills\",\"skillId\":\"openai-docs\",\"name\":\"OpenAI Docs\",\"installs\":3200,\"weeklyInstalls\":[10,20],\"isOfficial\":true},{\"source\":\"vercel-labs/skills\",\"skillId\":\"find-skills\",\"name\":\"find-skills\",\"installs\":24531,\"weeklyInstalls\":[90,110]},{\"source\":\"openai/skills\",\"skillId\":\"openai-docs\",\"name\":\"OpenAI Docs\",\"installs\":3200,\"weeklyInstalls\":[10,20],\"isOfficial\":true}]"])</script>
         </body></html>
         """#
+        // swiftlint:enable line_length
 
         let skills = try SkillsCatalogPageParser().parse(Data(html.utf8))
 
@@ -572,10 +576,12 @@ final class SkillsCatalogTests: XCTestCase {
     }
 
     func testSummaryParserReturnsOnlyFirstSentenceFromSummaryParagraph() throws {
+        let summaryParagraph = "Discover and install specialized agent skills from the open ecosystem "
+            + "when users need extended capabilities. This second sentence must not be shown."
         let html = #"""
         <html><body>
         <div class="uppercase">Summary</div>
-        <div><p><strong>Discover and install specialized agent skills from the open ecosystem when users need extended capabilities. This second sentence must not be shown.</strong></p></div>
+        <div><p><strong>\#(summaryParagraph)</strong></p></div>
         <div>SKILL.md</div>
         </body></html>
         """#

@@ -701,8 +701,12 @@ final class SessionStoreTests: XCTestCase {
         }
         XCTAssertNil(viewport.frames["old-anchor"], "The original tool-only row was merged")
         let restored = try XCTUnwrap(viewport.currentFrame(for: "preceding"))
-        XCTAssertEqual(restored.minY, expectedOffset, accuracy: 2,
-                       "Restore the original offset in the merged row; tool=\(String(describing: viewport.currentFrame(for: "tool:tool-two"))), scroll=\(fixture.scroll.contentView.bounds.minY)")
+        XCTAssertEqual(
+            restored.minY, expectedOffset, accuracy: 2,
+            "Restore the original offset in the merged row; "
+                + "tool=\(String(describing: viewport.currentFrame(for: "tool:tool-two"))), "
+                + "scroll=\(fixture.scroll.contentView.bounds.minY)"
+        )
         await fixture.store.stop()
     }
 

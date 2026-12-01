@@ -113,19 +113,40 @@ enum ProjectChangesService {
     static func diff(for file: ChangedFile, in snapshot: ProjectChangesSnapshot) throws -> FileDiff {
         let result: Output
         if file.isUntracked {
-            result = try run(["diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color", "--", "/dev/null", file.path], at: snapshot.root, allowed: [0, 1])
+            result = try run(
+                [
+                    "diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color",
+                    "--", "/dev/null", file.path
+                ],
+                at: snapshot.root,
+                allowed: [0, 1]
+            )
         } else {
-            var arguments = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames", "--submodule=short"]
+            var arguments = [
+                "diff", "--no-ext-diff", "--no-textconv", "--no-color",
+                "--find-renames", "--submodule=short"
+            ]
             // Git recognizes the empty tree even in an unborn repository.
-            // hash-object without -w calculates its ID without writing objects,
-            // and also works with repositories using SHA-256 object IDs.
-            let baseline = snapshot.hasHEAD ? "HEAD" : try run(["hash-object", "-t", "tree", "--stdin"], at: snapshot.root).text.trimmingCharacters(in: .newlines)
+            let baseline: String
+            if snapshot.hasHEAD {
+                baseline = "HEAD"
+            } else {
+                baseline = try emptyTreeID(in: snapshot.root)
+            }
             arguments.append(baseline)
             arguments += ["--", file.path]
             if let previous = file.previousPath { arguments.append(previous) }
             result = try run(arguments, at: snapshot.root)
         }
         return FileDiff.parse(result.text, truncated: result.truncated)
+    }
+
+    /// `hash-object` without `-w` calculates the empty tree ID without writing
+    /// objects, and works for repositories using SHA-256 object IDs too.
+    private static func emptyTreeID(in root: String) throws -> String {
+        try run(["hash-object", "-t", "tree", "--stdin"], at: root)
+            .text
+            .trimmingCharacters(in: .newlines)
     }
 
     /// Exact totals for the menu, never estimates from the file count. If the

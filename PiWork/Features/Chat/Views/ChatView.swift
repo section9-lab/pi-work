@@ -979,7 +979,11 @@ struct ChatView: View {
             defer {
                 if historyPrefetchID == id { historyPrefetchTask = nil; historyPrefetchID = nil }
             }
-            do { _ = try await sessionStore.loadEarlierMessages(sessionId: sessionID) } catch { /* Preserve current history; an explicit wheel/click can retry. */ }
+            do {
+                _ = try await sessionStore.loadEarlierMessages(sessionId: sessionID)
+            } catch {
+                // Preserve current history; an explicit wheel/click can retry.
+            }
         }
     }
 
@@ -1775,14 +1779,22 @@ struct ChatView: View {
         actionFailure = nil
         Task {
             defer { compactionRequests.remove(sessionId) }
-            do { try await sessionStore.compact(sessionId: sessionId, instructions: instructions) } catch { if activeSessionId == sessionId { actionFailure = AgentErrorPresentation(error) } }
+            do {
+                try await sessionStore.compact(sessionId: sessionId, instructions: instructions)
+            } catch {
+                if activeSessionId == sessionId { actionFailure = AgentErrorPresentation(error) }
+            }
         }
     }
 
     private func cancelCompaction() {
         guard let sessionId = activeSessionId else { return }
         Task {
-            do { try await sessionStore.cancelCompaction(sessionId: sessionId) } catch { if activeSessionId == sessionId { actionFailure = AgentErrorPresentation(error) } }
+            do {
+                try await sessionStore.cancelCompaction(sessionId: sessionId)
+            } catch {
+                if activeSessionId == sessionId { actionFailure = AgentErrorPresentation(error) }
+            }
         }
     }
 

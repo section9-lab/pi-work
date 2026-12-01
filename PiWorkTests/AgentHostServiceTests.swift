@@ -18,8 +18,10 @@ final class AgentHostServiceTests: XCTestCase {
     func testSessionListUsesACPMethodAndResultEnvelope() async throws {
         let markerURL = temporaryURL("acp-session-list")
         let initResponse = acpInitializeResponse(capabilities: ["sessions.list"])
-        let response = #"{"jsonrpc":"2.0","id":"list-one","result":{"sessions":[{"sessionId":"session-one","cwd":"/tmp/project","title":"ACP session","updatedAt":"2026-08-28T08:00:00Z"}]}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' '\(response)'; cat >/dev/null"
+        let response = #"{"jsonrpc":"2.0","id":"list-one","result":{"sessions":[{"sessionId":"session-one","cwd":"/tmp/project","title":"ACP session","#
+            + #""updatedAt":"2026-08-28T08:00:00Z"}]}}"#
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' "
+            + "'\(response)'; cat >/dev/null"
         let service = AgentHostService(executableURL: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script], requiredCapabilities: ["sessions.list"])
         defer { Task { await service.stop() }; try? FileManager.default.removeItem(at: markerURL) }
 
@@ -40,7 +42,8 @@ final class AgentHostServiceTests: XCTestCase {
         let markerURL = temporaryURL("acp-session-new")
         let initResponse = acpInitializeResponse(capabilities: [])
         let response = #"{"jsonrpc":"2.0","id":"new-one","result":{"sessionId":"session-one"}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' '\(response)'; cat >/dev/null"
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' "
+            + "'\(response)'; cat >/dev/null"
         let service = AgentHostService(executableURL: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script])
         defer { Task { await service.stop() }; try? FileManager.default.removeItem(at: markerURL) }
 
@@ -64,9 +67,16 @@ final class AgentHostServiceTests: XCTestCase {
     func testSessionNewConfiguresSubsequentModelSelectionWithTheAgentConfigID() async throws {
         let markerURL = temporaryURL("acp-session-model-config-id")
         let initResponse = acpInitializeResponse(capabilities: [])
-        let newResponse = #"{"jsonrpc":"2.0","id":"new-one","result":{"sessionId":"session-one","configOptions":[{"id":"agent-model","name":"Model","category":"model","type":"select","currentValue":"sonnet","options":[{"value":"sonnet","name":"Sonnet"},{"value":"opus","name":"Opus"}]}]}}"#
-        let configResponse = #"{"jsonrpc":"2.0","id":"model-one","result":{"configOptions":[{"id":"agent-model","name":"Model","category":"model","type":"select","currentValue":"opus","options":[{"value":"sonnet","name":"Sonnet"},{"value":"opus","name":"Opus"}]}]}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r new; printf '%s\\n' '\(newResponse)'; IFS= read -r model; printf '%s\\n%s\\n' \"$new\" \"$model\" > '\(markerURL.path)'; printf '%s\\n' '\(configResponse)'; cat >/dev/null"
+        let newResponse = #"{"jsonrpc":"2.0","id":"new-one","result":{"sessionId":"session-one","#
+            + #""configOptions":[{"id":"agent-model","name":"Model","category":"#
+            + #""model","type":"select","currentValue":"sonnet","#
+            + #""options":[{"value":"sonnet","name":"Sonnet"},{"value":"opus","name":"Opus"}]}]}}"#
+        let configResponse = #"{"jsonrpc":"2.0","id":"model-one","result":{"#
+            + #""configOptions":[{"id":"agent-model","name":"Model","category":"model","#
+            + #""type":"select","currentValue":"opus","#
+            + #""options":[{"value":"sonnet","name":"Sonnet"},{"value":"opus","name":"Opus"}]}]}}"#
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r new; printf '%s\\n' '\(newResponse)'; IFS= read -r model; printf "
+            + "'%s\\n%s\\n' \"$new\" \"$model\" > '\(markerURL.path)'; printf '%s\\n' '\(configResponse)'; cat >/dev/null"
         let service = AgentHostService(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -98,7 +108,8 @@ final class AgentHostServiceTests: XCTestCase {
         let markerURL = temporaryURL("acp-session-load")
         let initResponse = #"{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}}"#
         let response = #"{"jsonrpc":"2.0","id":"open-one","result":{}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' '\(response)'; cat >/dev/null"
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' "
+            + "'\(response)'; cat >/dev/null"
         let service = AgentHostService(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -122,11 +133,20 @@ final class AgentHostServiceTests: XCTestCase {
         let markerURL = temporaryURL("acp-session-prompt")
         let initResponse = acpInitializeResponse(capabilities: ["session.prompt"])
         let response = #"{"jsonrpc":"2.0","id":"prompt-one","result":{"stopReason":"end_turn"}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' '\(response)'; cat >/dev/null"
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' "
+            + "'\(response)'; cat >/dev/null"
         let service = AgentHostService(executableURL: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script], requiredCapabilities: ["session.prompt"])
         defer { Task { await service.stop() }; try? FileManager.default.removeItem(at: markerURL) }
 
-        _ = try await service.prompt(sessionId: "session-one", turnId: "turn-one", text: "Inspect this", images: [AgentHostPromptImage(mimeType: "image/png", data: Data([0x89, 0x50]))], requestID: "prompt-one")
+        _ = try await service.prompt(
+            sessionId: "session-one",
+            turnId: "turn-one",
+            text: "Inspect this",
+            images: [
+                AgentHostPromptImage(mimeType: "image/png", data: Data([0x89, 0x50]))
+            ],
+            requestID: "prompt-one"
+        )
         let request = try JSONSerialization.jsonObject(with: Data(contentsOf: markerURL)) as! [String: Any]
         XCTAssertEqual(request["method"] as? String, "session/prompt")
         let params = try XCTUnwrap(request["params"] as? [String: Any])
@@ -139,9 +159,11 @@ final class AgentHostServiceTests: XCTestCase {
 
     func testStandardACPUpdatesAreCorrelatedWithoutPrivateMetadata() async throws {
         let initResponse = acpInitializeResponse(capabilities: [])
-        let update = #"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-one","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}}"#
+        let update = #"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-one","update":{"sessionUpdate":"agent_message_chunk","#
+            + #""content":{"type":"text","text":"hello"}}}}"#
         let response = #"{"jsonrpc":"2.0","id":"prompt-one","result":{"stopReason":"end_turn"}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r _; printf '%s\\n' '\(update)'; printf '%s\\n' '\(response)'; cat >/dev/null"
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r _; printf '%s\\n' '\(update)'; printf '%s\\n' '\(response)'; cat "
+            + ">/dev/null"
         let service = AgentHostService(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -168,9 +190,11 @@ final class AgentHostServiceTests: XCTestCase {
 
     func testWidgetUpdatesReceiveLocalSequenceNumbers() async throws {
         let initResponse = acpInitializeResponse(capabilities: [])
-        let update = #"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-one","update":{"sessionUpdate":"_piWork/extension_widget","key":"any-plugin","lines":["2 workers running"],"placement":"aboveEditor"}}}"#
+        let update = #"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-one","update":{"sessionUpdate":"_piWork/extension_widget","#
+            + #""key":"any-plugin","lines":["2 workers running"],"placement":"aboveEditor"}}}"#
         let response = #"{"jsonrpc":"2.0","id":"prompt-one","result":{"stopReason":"end_turn"}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r _; printf '%s\\n' '\(update)'; printf '%s\\n' '\(response)'; cat >/dev/null"
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r _; printf '%s\\n' '\(update)'; printf '%s\\n' '\(response)'; cat "
+            + ">/dev/null"
         let service = AgentHostService(executableURL: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script])
         defer { Task { await service.stop() } }
         let events = await service.events()
@@ -190,9 +214,12 @@ final class AgentHostServiceTests: XCTestCase {
     func testACPSessionUpdateIsForwardedAsDomainEvent() async throws {
         let markerURL = temporaryURL("acp-session-event")
         let initResponse = acpInitializeResponse(capabilities: ["sessions.list"])
-        let update = #"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-one","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"},"_meta":{"sequence":7,"turnId":"turn-one","phase":"delta","contentIndex":0,"generationIndex":0}}}}"#
+        let update = #"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-one","update":{"sessionUpdate":"agent_message_chunk","#
+            + #""content":{"type":"text","text":"hello"},"_meta":{"sequence":7,"turnId":"turn-one","phase":"delta","contentIndex":0,"#
+            + #""generationIndex":0}}}}"#
         let response = #"{"jsonrpc":"2.0","id":"list-one","result":{"sessions":[]}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' '\(update)'; printf '%s\\n' '\(response)'; cat >/dev/null"
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' "
+            + "'\(update)'; printf '%s\\n' '\(response)'; cat >/dev/null"
         let service = AgentHostService(executableURL: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script], requiredCapabilities: ["sessions.list"])
         defer { Task { await service.stop() }; try? FileManager.default.removeItem(at: markerURL) }
 
@@ -216,9 +243,12 @@ final class AgentHostServiceTests: XCTestCase {
     func testPermissionDecisionRespondsToTheACPServerRequest() async throws {
         let markerURL = temporaryURL("acp-permission-response")
         let initResponse = acpInitializeResponse(capabilities: [])
-        let permission = #"{"jsonrpc":"2.0","id":"permission-one","method":"session/request_permission","params":{"sessionId":"session-one","toolCall":{"toolCallId":"tool-one","title":"bash"},"options":[{"optionId":"yes","name":"Allow once","kind":"allow_once"},{"optionId":"always","name":"Always allow","kind":"allow_always"},{"optionId":"no","name":"Reject","kind":"reject_once"}]}}"#
+        let permission = #"{"jsonrpc":"2.0","id":"permission-one","method":"session/request_permission","params":{"sessionId":"session-one","toolCall":{"#
+            + #""toolCallId":"tool-one","title":"bash"},"options":[{"optionId":"yes","name":"Allow once","kind":"allow_once"},{"optionId":"always","#
+            + #""name":"Always allow","kind":"allow_always"},{"optionId":"no","name":"Reject","kind":"reject_once"}]}}"#
         let legacyResponse = #"{"jsonrpc":"2.0","id":"resolve-one","result":{"sessionId":"session-one","requestId":"permission-one","decision":"allowAlways"}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; sleep 0.1; printf '%s\\n' '\(permission)'; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' '\(legacyResponse)'; cat >/dev/null"
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; sleep 0.1; printf '%s\\n' '\(permission)'; IFS= read -r line; printf '%s\\n' "
+            + "\"$line\" > '\(markerURL.path)'; printf '%s\\n' '\(legacyResponse)'; cat >/dev/null"
         let service = AgentHostService(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -253,8 +283,10 @@ final class AgentHostServiceTests: XCTestCase {
     func testElicitationResponseIsSentToTheACPServerRequest() async throws {
         let markerURL = temporaryURL("acp-elicitation-response")
         let initResponse = acpInitializeResponse(capabilities: [])
-        let elicitation = #"{"jsonrpc":"2.0","id":"elicitation-one","method":"elicitation/create","params":{"mode":"form","sessionId":"session-one","message":"Choose","requestedSchema":{"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; sleep 0.1; printf '%s\\n' '\(elicitation)'; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; cat >/dev/null"
+        let elicitation = #"{"jsonrpc":"2.0","id":"elicitation-one","method":"elicitation/create","params":{"mode":"form","sessionId":"session-one","message":"#
+            + #""Choose","requestedSchema":{"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}}}"#
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; sleep 0.1; printf '%s\\n' '\(elicitation)'; IFS= read -r line; printf '%s\\n' "
+            + "\"$line\" > '\(markerURL.path)'; cat >/dev/null"
         let service = AgentHostService(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -291,8 +323,10 @@ final class AgentHostServiceTests: XCTestCase {
     func testSessionCancelAlsoCancelsOutstandingACPPermissionRequests() async throws {
         let markerURL = temporaryURL("acp-permission-cancel")
         let initResponse = acpInitializeResponse(capabilities: [])
-        let permission = #"{"jsonrpc":"2.0","id":"permission-one","method":"session/request_permission","params":{"sessionId":"session-one","toolCall":{"toolCallId":"tool-one","title":"bash"},"options":[{"optionId":"yes","name":"Allow","kind":"allow_once"}]}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; sleep 0.1; printf '%s\\n' '\(permission)'; IFS= read -r response; IFS= read -r notification; printf '%s\\n%s\\n' \"$response\" \"$notification\" > '\(markerURL.path)'; cat >/dev/null"
+        let permission = #"{"jsonrpc":"2.0","id":"permission-one","method":"session/request_permission","params":{"sessionId":"session-one","toolCall":{"#
+            + #""toolCallId":"tool-one","title":"bash"},"options":[{"optionId":"yes","name":"Allow","kind":"allow_once"}]}}"#
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; sleep 0.1; printf '%s\\n' '\(permission)'; IFS= read -r response; IFS= read -r "
+            + "notification; printf '%s\\n%s\\n' \"$response\" \"$notification\" > '\(markerURL.path)'; cat >/dev/null"
         let service = AgentHostService(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -325,7 +359,8 @@ final class AgentHostServiceTests: XCTestCase {
         let markerURL = temporaryURL("acp-session-close")
         let initResponse = acpInitializeResponse(capabilities: [])
         let response = #"{"jsonrpc":"2.0","id":"close-one","result":{}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' '\(response)'; cat >/dev/null"
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' "
+            + "'\(response)'; cat >/dev/null"
         let service = AgentHostService(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -346,10 +381,15 @@ final class AgentHostServiceTests: XCTestCase {
 
     func testStandardACPAgentAuthenticationAndLogoutUseStandardMethods() async throws {
         let markerURL = temporaryURL("acp-agent-auth")
-        let initResponse = #"{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentCapabilities":{},"authMethods":[{"id":"browser","name":"Sign in","description":"Open browser"},{"id":"terminal","name":"Terminal","type":"terminal","args":["login"]}]}}"#
+        let initResponse = #"{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"#
+            + #""protocolVersion":1,"agentCapabilities":{},"authMethods":[{"id":"browser","#
+            + #""name":"Sign in","description":"Open browser"},{"id":"terminal","#
+            + #""name":"Terminal","type":"terminal","args":["login"]}]}}"#
         let authenticateResponse = #"{"jsonrpc":"2.0","id":"auth-one","result":{}}"#
         let logoutResponse = #"{"jsonrpc":"2.0","id":"logout-one","result":{}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r auth; printf '%s\\n' \"$auth\" > '\(markerURL.path)'; printf '%s\\n' '\(authenticateResponse)'; IFS= read -r logout; printf '%s\\n' \"$logout\" >> '\(markerURL.path)'; printf '%s\\n' '\(logoutResponse)'; cat >/dev/null"
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r auth; printf '%s\\n' \"$auth\" > '\(markerURL.path)'; printf '%s\\n' "
+            + "'\(authenticateResponse)'; IFS= read -r logout; printf '%s\\n' \"$logout\" >> '\(markerURL.path)'; printf '%s\\n' "
+            + "'\(logoutResponse)'; cat >/dev/null"
         let service = AgentHostService(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -376,9 +416,12 @@ final class AgentHostServiceTests: XCTestCase {
     func testThinkingLevelUsesOnlyTheACPConfigOptionResponse() async throws {
         let markerURL = temporaryURL("acp-thinking-config")
         let initResponse = acpInitializeResponse(capabilities: [])
-        let configResponse = #"{"jsonrpc":"2.0","id":"thinking-one","result":{"configOptions":[{"id":"thought_level","name":"Thinking level","type":"select","currentValue":"high","options":[{"value":"off","name":"off"},{"value":"high","name":"high"}]}]}}"#
+        let configResponse = #"{"jsonrpc":"2.0","id":"thinking-one","result":{"configOptions":[{"id":"thought_level","name":"Thinking level","type":"select","#
+            + #""currentValue":"high","options":[{"value":"off","name":"off"},{"value":"high","name":"high"}]}]}}"#
         let unexpectedSnapshotResponse = #"{"jsonrpc":"2.0","id":"thinking-one-snapshot","error":{"code":-32601,"message":"Method not found"}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r config; printf '%s\\n' \"$config\" > '\(markerURL.path)'; printf '%s\\n' '\(configResponse)'; if IFS= read -r snapshot; then printf '%s\\n' \"$snapshot\" >> '\(markerURL.path)'; printf '%s\\n' '\(unexpectedSnapshotResponse)'; fi; cat >/dev/null"
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r config; printf '%s\\n' \"$config\" > '\(markerURL.path)'; printf "
+            + "'%s\\n' '\(configResponse)'; if IFS= read -r snapshot; then printf '%s\\n' \"$snapshot\" >> '\(markerURL.path)'; printf '%s\\n' "
+            + "'\(unexpectedSnapshotResponse)'; fi; cat >/dev/null"
         let service = AgentHostService(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -406,9 +449,14 @@ final class AgentHostServiceTests: XCTestCase {
     func testModelSelectionUsesOnlyTheACPConfigOptionResponse() async throws {
         let markerURL = temporaryURL("acp-model-config")
         let initResponse = acpInitializeResponse(capabilities: [])
-        let configResponse = #"{"jsonrpc":"2.0","id":"model-one","result":{"configOptions":[{"id":"model","name":"Model","type":"select","currentValue":"openai/gpt-test","options":[{"value":"openai/gpt-test","name":"GPT Test"}]},{"id":"thought_level","name":"Thinking level","type":"select","currentValue":"high","options":[{"value":"off","name":"off"},{"value":"high","name":"high"}]},{"id":"fast_mode","name":"Fast mode","type":"boolean","currentValue":true}]}}"#
+        let configResponse = #"{"jsonrpc":"2.0","id":"model-one","result":{"configOptions":[{"id":"model","name":"Model","type":"select","currentValue":"#
+            + #""openai/gpt-test","options":[{"value":"openai/gpt-test","name":"GPT Test"}]},{"id":"thought_level","name":"Thinking level","type":"#
+            + #""select","currentValue":"high","options":[{"value":"off","name":"off"},{"value":"high","name":"high"}]},{"id":"fast_mode","name":"#
+            + #""Fast mode","type":"boolean","currentValue":true}]}}"#
         let unexpectedSnapshotResponse = #"{"jsonrpc":"2.0","id":"model-one-snapshot","error":{"code":-32601,"message":"Method not found"}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r config; printf '%s\\n' \"$config\" > '\(markerURL.path)'; printf '%s\\n' '\(configResponse)'; if IFS= read -r snapshot; then printf '%s\\n' \"$snapshot\" >> '\(markerURL.path)'; printf '%s\\n' '\(unexpectedSnapshotResponse)'; fi; cat >/dev/null"
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r config; printf '%s\\n' \"$config\" > '\(markerURL.path)'; printf "
+            + "'%s\\n' '\(configResponse)'; if IFS= read -r snapshot; then printf '%s\\n' \"$snapshot\" >> '\(markerURL.path)'; printf '%s\\n' "
+            + "'\(unexpectedSnapshotResponse)'; fi; cat >/dev/null"
         let service = AgentHostService(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -437,9 +485,13 @@ final class AgentHostServiceTests: XCTestCase {
     func testModelOptionUsesOnlyTheACPConfigOptionResponse() async throws {
         let markerURL = temporaryURL("acp-boolean-config")
         let initResponse = acpInitializeResponse(capabilities: [])
-        let configResponse = #"{"jsonrpc":"2.0","id":"option-one","result":{"configOptions":[{"id":"model","name":"Model","type":"select","currentValue":"openai/gpt-test","options":[{"value":"openai/gpt-test","name":"GPT Test"}]},{"id":"fast_mode","name":"Fast mode","type":"boolean","currentValue":true}]}}"#
+        let configResponse = #"{"jsonrpc":"2.0","id":"option-one","result":{"configOptions":[{"id":"model","name":"Model","type":"select","currentValue":"#
+            + #""openai/gpt-test","options":[{"value":"openai/gpt-test","name":"GPT Test"}]},{"id":"fast_mode","name":"Fast mode","type":"boolean","#
+            + #""currentValue":true}]}}"#
         let unexpectedSnapshotResponse = #"{"jsonrpc":"2.0","id":"option-one-snapshot","error":{"code":-32601,"message":"Method not found"}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r config; printf '%s\\n' \"$config\" > '\(markerURL.path)'; printf '%s\\n' '\(configResponse)'; if IFS= read -r snapshot; then printf '%s\\n' \"$snapshot\" >> '\(markerURL.path)'; printf '%s\\n' '\(unexpectedSnapshotResponse)'; fi; cat >/dev/null"
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r config; printf '%s\\n' \"$config\" > '\(markerURL.path)'; printf "
+            + "'%s\\n' '\(configResponse)'; if IFS= read -r snapshot; then printf '%s\\n' \"$snapshot\" >> '\(markerURL.path)'; printf '%s\\n' "
+            + "'\(unexpectedSnapshotResponse)'; fi; cat >/dev/null"
         let service = AgentHostService(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -464,8 +516,10 @@ final class AgentHostServiceTests: XCTestCase {
     func testSetsAnArbitraryACPConfigOption() async throws {
         let markerURL = temporaryURL("acp-generic-config")
         let initResponse = acpInitializeResponse(capabilities: [])
-        let response = #"{"jsonrpc":"2.0","id":"config-one","result":{"configOptions":[{"id":"auto_approve","name":"Auto approve","type":"boolean","currentValue":true}]}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' '\(response)'; cat >/dev/null"
+        let response = #"{"jsonrpc":"2.0","id":"config-one","result":{"configOptions":[{"id":"auto_approve","name":"Auto approve","type":"boolean","#
+            + #""currentValue":true}]}}"#
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' "
+            + "'\(response)'; cat >/dev/null"
         let service = AgentHostService(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -492,7 +546,8 @@ final class AgentHostServiceTests: XCTestCase {
         let markerURL = temporaryURL("acp-generic-mode")
         let initResponse = acpInitializeResponse(capabilities: [])
         let response = #"{"jsonrpc":"2.0","id":"mode-one","result":{}}"#
-        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' '\(response)'; cat >/dev/null"
+        let script = "printf '%s\\n' '\(initResponse)'; IFS= read -r _; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; printf '%s\\n' "
+            + "'\(response)'; cat >/dev/null"
         let service = AgentHostService(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -554,6 +609,10 @@ final class AgentHostServiceTests: XCTestCase {
 
     private func acpInitializeResponse(capabilities: [String]) -> String {
         let capabilitiesJSON = capabilities.map { "\"\($0)\"" }.joined(separator: ",")
-        return "{\"jsonrpc\":\"2.0\",\"id\":\"__pi_work_initialize__\",\"result\":{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test-host\",\"version\":\"test-host\"},\"agentCapabilities\":{\"loadSession\":true,\"promptCapabilities\":{\"image\":true}},\"authMethods\":[],\"_meta\":{\"piVersion\":\"0.84.1\",\"piWorkExtensions\":true,\"capabilities\":[\(capabilitiesJSON)]}}}"
+        return "{\"jsonrpc\":\"2.0\",\"id\":\"__pi_work_initialize__\",\"result\":{\"protocolVersion\":1,"
+            + "\"agentInfo\":{\"name\":\"test-host\",\"version\":\"test-host\"},"
+            + "\"agentCapabilities\":{\"loadSession\":true,\"promptCapabilities\":{\"image\":true}},"
+            + "\"authMethods\":[],\"_meta\":{\"piVersion\":\"0.84.1\",\"piWorkExtensions\":true,"
+            + "\"capabilities\":[\(capabilitiesJSON)]}}}"
     }
 }

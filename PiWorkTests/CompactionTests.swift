@@ -22,7 +22,24 @@ final class CompactionTests: XCTestCase {
     }
 
     func testDecodesPrivateACPLifecycleAndOptionalMetadata() throws {
-        let data = Data(#"{"jsonrpc":"2.0","method":"_piWork/session.compactionChanged","params":{"sessionId":"session","sequence":7,"compaction":{"id":"entry","status":"running","reason":"overflow","timestamp":"now"}}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "jsonrpc": "2.0",
+                "method": "_piWork/session.compactionChanged",
+                "params": {
+                    "sessionId": "session",
+                    "sequence": 7,
+                    "compaction": {
+                        "id": "entry",
+                        "status": "running",
+                        "reason": "overflow",
+                        "timestamp": "now"
+                    }
+                }
+            }
+            """#.utf8
+        )
         guard case .sessionCompactionChanged(let payload) = try AgentHostServerEvent.decode(from: data) else {
             return XCTFail("Expected compaction event")
         }
@@ -116,7 +133,37 @@ final class CompactionTests: XCTestCase {
     }
 
     func testUsageKeepsUnknownPostCompactionCountInsteadOfInventingZero() throws {
-        let data = Data(#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session","update":{"sessionUpdate":"usage_update","used":0,"size":200000,"cost":{"amount":1.258,"currency":"USD"},"_meta":{"sequence":1,"piWork":{"contextUsage":{"tokens":null,"contextWindow":200000,"percent":null},"costSource":"estimated"}}}}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": "session",
+                    "update": {
+                        "sessionUpdate": "usage_update",
+                        "used": 0,
+                        "size": 200000,
+                        "cost": {
+                            "amount": 1.258,
+                            "currency": "USD"
+                        },
+                        "_meta": {
+                            "sequence": 1,
+                            "piWork": {
+                                "contextUsage": {
+                                    "tokens": null,
+                                    "contextWindow": 200000,
+                                    "percent": null
+                                },
+                                "costSource": "estimated"
+                            }
+                        }
+                    }
+                }
+            }
+            """#.utf8
+        )
         let event = try AgentHostServerEvent.decode(from: data)
         var reducer = SessionStoreReducer()
         reducer.apply(snapshot: snapshot(), profile: .work, sessionDirectory: nil)
@@ -127,7 +174,39 @@ final class CompactionTests: XCTestCase {
     }
 
     func testOlderSnapshotWithoutCompactionStillDecodes() throws {
-        let data = Data(#"{"session":{"id":"session","path":"","cwd":"/tmp","title":"Work"},"messages":[],"state":"idle","sequence":0,"turnId":null,"model":null,"thinkingLevel":"off","availableThinkingLevels":["off"],"modelOptions":{"fastMode":{"supported":false,"enabled":false},"oneMillionContext":{"supported":false,"enabled":false}},"accessMode":"full","pendingApprovals":[]}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "session": {
+                    "id": "session",
+                    "path": "",
+                    "cwd": "/tmp",
+                    "title": "Work"
+                },
+                "messages": [],
+                "state": "idle",
+                "sequence": 0,
+                "turnId": null,
+                "model": null,
+                "thinkingLevel": "off",
+                "availableThinkingLevels": [
+                    "off"
+                ],
+                "modelOptions": {
+                    "fastMode": {
+                        "supported": false,
+                        "enabled": false
+                    },
+                    "oneMillionContext": {
+                        "supported": false,
+                        "enabled": false
+                    }
+                },
+                "accessMode": "full",
+                "pendingApprovals": []
+            }
+            """#.utf8
+        )
         XCTAssertNil(try JSONDecoder().decode(AgentHostSessionSnapshotResult.self, from: data).compaction)
     }
 }

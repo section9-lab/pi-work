@@ -400,7 +400,16 @@ struct ProjectChangesView: View {
         }
         .font(.system(size: 12, design: .monospaced)).padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(line.kind == .addition ? Color.green.opacity(0.12) : line.kind == .deletion ? Color.red.opacity(0.12) : line.kind == .hunk ? Color.accentColor.opacity(0.07) : Color.clear)
+        .background(diffRowBackground(line.kind))
+    }
+
+    private func diffRowBackground(_ kind: DiffLine.Kind) -> Color {
+        switch kind {
+        case .addition: return Color.green.opacity(0.12)
+        case .deletion: return Color.red.opacity(0.12)
+        case .hunk: return Color.accentColor.opacity(0.07)
+        case .context, .metadata: return Color.clear
+        }
     }
 
     private func placeholder(title: String, detail: String) -> some View {

@@ -55,10 +55,16 @@ final class SidebarSessionListTests: XCTestCase {
         folderDisclosure.toggle(second)
         sessionDisclosure.toggle(first)
 
-        XCTAssertEqual(SidebarSessionList(sessions: sessions, isExpanded: sessionDisclosure.isExpanded(first), selectedSessionID: nil).visibleSessions.count, 14)
-        XCTAssertEqual(SidebarSessionList(sessions: sessions, isExpanded: sessionDisclosure.isExpanded(second), selectedSessionID: nil).visibleSessions.count, 5)
+        XCTAssertEqual(
+            visibleSessions(countExpanding: first, in: sessionDisclosure, of: sessions), 14
+        )
+        XCTAssertEqual(
+            visibleSessions(countExpanding: second, in: sessionDisclosure, of: sessions), 5
+        )
         sessionDisclosure.toggle(first)
-        XCTAssertEqual(SidebarSessionList(sessions: sessions, isExpanded: sessionDisclosure.isExpanded(first), selectedSessionID: nil).visibleSessions.count, 5)
+        XCTAssertEqual(
+            visibleSessions(countExpanding: first, in: sessionDisclosure, of: sessions), 5
+        )
         XCTAssertTrue(folderDisclosure.isExpanded(first))
         XCTAssertTrue(folderDisclosure.isExpanded(second))
     }
@@ -87,6 +93,18 @@ final class SidebarSessionListTests: XCTestCase {
         XCTAssertTrue(source.contains("selectedSessionID: displayedWorkSessionID(in: project)"))
         XCTAssertTrue(source.contains("sidebar.show_more_sessions"))
         XCTAssertTrue(source.contains("sidebar.show_fewer_sessions"))
+    }
+
+    private func visibleSessions(
+        countExpanding projectID: UUID,
+        in disclosure: ProjectDisclosureState,
+        of sessions: [AgentHostSessionSummary]
+    ) -> Int {
+        SidebarSessionList(
+            sessions: sessions,
+            isExpanded: disclosure.isExpanded(projectID),
+            selectedSessionID: nil
+        ).visibleSessions.count
     }
 
     private func makeSessions(_ count: Int) -> [AgentHostSessionSummary] {

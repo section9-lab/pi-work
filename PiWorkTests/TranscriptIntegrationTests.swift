@@ -26,7 +26,11 @@ final class TranscriptIntegrationTests: XCTestCase {
         .init(id: id, path: "/tmp/\(id).jsonl", cwd: "/tmp/project", title: "Test", firstMessage: "",
               messageCount: 0, createdAt: "", modifiedAt: "")
     }
-    private func snapshot(_ messages: [AgentHostSessionMessage] = [], id: String = "session-one", history: AgentHostSessionHistory? = nil) -> AgentHostSessionSnapshotResult {
+    private func snapshot(
+        _ messages: [AgentHostSessionMessage] = [],
+        id: String = "session-one",
+        history: AgentHostSessionHistory? = nil
+    ) -> AgentHostSessionSnapshotResult {
         .init(session: .init(id: id, path: "/tmp/\(id).jsonl", cwd: "/tmp/project", title: "Test"),
               messages: messages, history: history, state: .idle, sequence: 0, turnId: nil, model: nil,
               thinkingLevel: .high, availableThinkingLevels: [.high], accessMode: .none, pendingApprovals: [])
@@ -172,7 +176,12 @@ final class TranscriptIntegrationTests: XCTestCase {
         let observation = store.transcriptUpdates.sink { update in
             if let sequence = store.records["session-one"]?.lastSequence { packets[sequence] = update }
         }
-        try await deliver(.sessionStateChanged(.init(sessionId: "session-one", sequence: 1, turnId: "live", state: .running)), sequence: 1, host: host, store: store)
+        try await deliver(
+            .sessionStateChanged(.init(sessionId: "session-one", sequence: 1, turnId: "live", state: .running)),
+            sequence: 1,
+            host: host,
+            store: store
+        )
         try await deliver(text(2, "First"), sequence: 2, host: host, store: store)
         let structuralRevision = store.transcriptStructureRevision(sessionID: "session-one")
         try await deliver(text(3, " next"), sequence: 3, host: host, store: store)
@@ -182,7 +191,12 @@ final class TranscriptIntegrationTests: XCTestCase {
         try await deliver(text(4, "second block", part: 1), sequence: 4, host: host, store: store)
         XCTAssertEqual(packets[4]?.structuralSessionIDs, ["session-one"])
         await host.emit(text(5, " FINAL", part: 1))
-        try await deliver(.sessionStateChanged(.init(sessionId: "session-one", sequence: 6, turnId: "live", state: .idle)), sequence: 6, host: host, store: store)
+        try await deliver(
+            .sessionStateChanged(.init(sessionId: "session-one", sequence: 6, turnId: "live", state: .idle)),
+            sequence: 6,
+            host: host,
+            store: store
+        )
         XCTAssertEqual(packets[6]?.structuralSessionIDs, ["session-one"])
         XCTAssertTrue(PiChatMessage(message: store.records["session-one"]!.transcript.last!).text.hasSuffix(" FINAL"))
         // An ignored Int.min sequence must neither overflow nor taint the next batch.
@@ -196,7 +210,12 @@ final class TranscriptIntegrationTests: XCTestCase {
         let host = FakeAgentHost(); await host.setSnapshot(snapshot())
         let store = SessionStore(service: host, streamingPublishDelayNanoseconds: 1_000_000)
         try await store.openSession(summary(), profile: .work, sessionDirectory: nil)
-        try await deliver(.sessionStateChanged(.init(sessionId: "session-one", sequence: 1, turnId: "live", state: .running)), sequence: 1, host: host, store: store)
+        try await deliver(
+            .sessionStateChanged(.init(sessionId: "session-one", sequence: 1, turnId: "live", state: .running)),
+            sequence: 1,
+            host: host,
+            store: store
+        )
         try await deliver(text(2, "generation zero"), sequence: 2, host: host, store: store)
         let model = TranscriptMessagePresentation()
         let zero = PiChatMessage(message: store.records["session-one"]!.transcript.last!, isStreaming: true)
@@ -212,7 +231,12 @@ final class TranscriptIntegrationTests: XCTestCase {
         XCTAssertEqual(model.message?.text, "generation zero late")
         XCTAssertEqual(model.message?.isStreaming, false)
         XCTAssertEqual(window.messages.last?.text, "generation one")
-        try await deliver(.sessionMessageDelta(.init(sessionId: "session-one", sequence: 5, turnId: "live", delta: "generic")), sequence: 5, host: host, store: store)
+        try await deliver(
+            .sessionMessageDelta(.init(sessionId: "session-one", sequence: 5, turnId: "live", delta: "generic")),
+            sequence: 5,
+            host: host,
+            store: store
+        )
         XCTAssertEqual(store.latestTranscriptUpdate.structuralSessionIDs, ["session-one"])
         try await deliver(text(6, " older", generation: 1), sequence: 6, host: host, store: store)
         XCTAssertEqual(store.latestTranscriptUpdate.structuralSessionIDs, ["session-one"])
@@ -225,7 +249,12 @@ final class TranscriptIntegrationTests: XCTestCase {
             let host = FakeAgentHost(); await host.setSnapshot(snapshot())
             let store = SessionStore(service: host, streamingPublishDelayNanoseconds: 1_000_000)
             try await store.openSession(summary(), profile: .work, sessionDirectory: nil)
-            try await deliver(.sessionStateChanged(.init(sessionId: "session-one", sequence: 1, turnId: "live", state: .running)), sequence: 1, host: host, store: store)
+            try await deliver(
+                .sessionStateChanged(.init(sessionId: "session-one", sequence: 1, turnId: "live", state: .running)),
+                sequence: 1,
+                host: host,
+                store: store
+            )
             try await deliver(text(2, "prefix"), sequence: 2, host: host, store: store)
             let stale = PiChatMessage(message: store.records["session-one"]!.transcript.last!, isStreaming: true)
             let model = TranscriptMessagePresentation()
@@ -255,10 +284,20 @@ final class TranscriptIntegrationTests: XCTestCase {
         let host = FakeAgentHost(); await host.setSnapshot(snapshot())
         let store = SessionStore(service: host, streamingPublishDelayNanoseconds: 1_000_000)
         try await store.openSession(summary(), profile: .work, sessionDirectory: nil)
-        try await deliver(.sessionStateChanged(.init(sessionId: "session-one", sequence: 1, turnId: "live", state: .running)), sequence: 1, host: host, store: store)
+        try await deliver(
+            .sessionStateChanged(.init(sessionId: "session-one", sequence: 1, turnId: "live", state: .running)),
+            sequence: 1,
+            host: host,
+            store: store
+        )
         try await deliver(text(2, "text"), sequence: 2, host: host, store: store)
         let model = TranscriptMessagePresentation()
-        model.configure(fallback: PiChatMessage(message: store.records["session-one"]!.transcript.last!, isStreaming: true), store: store, sessionID: "session-one", isGrouped: false)
+        model.configure(
+            fallback: PiChatMessage(message: store.records["session-one"]!.transcript.last!, isStreaming: true),
+            store: store,
+            sessionID: "session-one",
+            isGrouped: false
+        )
         let tools = ["a", "b"].map { SessionTranscriptPart.tool(SessionToolRecord(id: $0, name: "bash", summary: $0, state: .running, isError: nil)) }
         let grouped = PiChatMessage(id: "turn:live:assistant:0", role: .assistant, parts: tools, timestamp: nil, isStreaming: true)
         model.configure(fallback: grouped, store: store, sessionID: "session-one", isGrouped: true)
@@ -278,7 +317,12 @@ final class TranscriptIntegrationTests: XCTestCase {
         let host = FakeAgentHost(); await host.setSnapshot(snapshot())
         let store = SessionStore(service: host, streamingPublishDelayNanoseconds: 1_000_000)
         try await store.openSession(summary(), profile: .work, sessionDirectory: nil)
-        try await deliver(.sessionStateChanged(.init(sessionId: "session-one", sequence: 1, turnId: "live", state: .running)), sequence: 1, host: host, store: store)
+        try await deliver(
+            .sessionStateChanged(.init(sessionId: "session-one", sequence: 1, turnId: "live", state: .running)),
+            sequence: 1,
+            host: host,
+            store: store
+        )
         try await deliver(text(2, "<think>Reasoning</think>\n\n# Visible\nFirst"), sequence: 2, host: host, store: store)
         let fallback = PiChatMessage(message: store.records["session-one"]!.transcript.last!, isStreaming: true)
         let model = TranscriptMessagePresentation()
@@ -286,7 +330,12 @@ final class TranscriptIntegrationTests: XCTestCase {
         let renderer = AssistantMarkdownPresentation(text: "", delayNanoseconds: 5_000_000_000)
         renderer.connect(to: model, blockID: fallback.parts[0].id + ":response")
         await host.emit(text(3, "\nFINAL"))
-        try await deliver(.sessionStateChanged(.init(sessionId: "session-one", sequence: 4, turnId: "live", state: .idle)), sequence: 4, host: host, store: store)
+        try await deliver(
+            .sessionStateChanged(.init(sessionId: "session-one", sequence: 4, turnId: "live", state: .idle)),
+            sequence: 4,
+            host: host,
+            store: store
+        )
         XCTAssertEqual(renderer.renderedText, "# Visible\nFirst\nFINAL")
         XCTAssertEqual(model.message?.copyableText, renderer.renderedText)
         renderer.disconnect(); renderer.cancel(); model.stop(); await store.stop()
@@ -296,10 +345,20 @@ final class TranscriptIntegrationTests: XCTestCase {
         let host = FakeAgentHost(); await host.setSnapshot(snapshot())
         let store = SessionStore(service: host, streamingPublishDelayNanoseconds: 50_000_000)
         try await store.openSession(summary(), profile: .work, sessionDirectory: nil)
-        try await deliver(.sessionStateChanged(.init(sessionId: "session-one", sequence: 1, turnId: "live", state: .running)), sequence: 1, host: host, store: store)
+        try await deliver(
+            .sessionStateChanged(.init(sessionId: "session-one", sequence: 1, turnId: "live", state: .running)),
+            sequence: 1,
+            host: host,
+            store: store
+        )
         try await deliver(text(2, "prefix"), sequence: 2, host: host, store: store)
         let model = TranscriptMessagePresentation()
-        model.configure(fallback: PiChatMessage(message: store.records["session-one"]!.transcript.last!, isStreaming: true), store: store, sessionID: "session-one", isGrouped: false)
+        model.configure(
+            fallback: PiChatMessage(message: store.records["session-one"]!.transcript.last!, isStreaming: true),
+            store: store,
+            sessionID: "session-one",
+            isGrouped: false
+        )
         await host.emit(text(3, " tail"))
         try await Task.sleep(nanoseconds: 10_000_000) // Consume the event before the 50 ms publication window.
         await store.stop()
@@ -365,10 +424,16 @@ final class TranscriptIntegrationTests: XCTestCase {
         let store = SessionStore(service: host)
         try await store.openSession(summary(), profile: .work, sessionDirectory: nil)
         let view = surface(store); defer { view.close() }
-        try await wait("First session never appeared") { view.controller.view.layoutSubtreeIfNeeded(); return AssistantMarkdownDiagnostics.hasRendered("SESSION-ONE-MARKER", after: checkpoint) }
+        try await wait("First session never appeared") {
+            view.controller.view.layoutSubtreeIfNeeded()
+            return AssistantMarkdownDiagnostics.hasRendered("SESSION-ONE-MARKER", after: checkpoint)
+        }
         await host.setSnapshot(snapshot([assistant("shared-id", "SESSION-TWO-MARKER")], id: "session-two"))
         try await store.openSession(summary("session-two"), profile: .work, sessionDirectory: nil)
-        try await wait("Second session never appeared") { view.controller.view.layoutSubtreeIfNeeded(); return AssistantMarkdownDiagnostics.hasRendered("SESSION-TWO-MARKER", after: checkpoint) }
+        try await wait("Second session never appeared") {
+            view.controller.view.layoutSubtreeIfNeeded()
+            return AssistantMarkdownDiagnostics.hasRendered("SESSION-TWO-MARKER", after: checkpoint)
+        }
         await host.emit(text(1, "OLD-SESSION-LATE", session: "session-one"))
         try await Task.sleep(nanoseconds: 150_000_000)
         XCTAssertFalse(AssistantMarkdownDiagnostics.hasRendered("OLD-SESSION-LATE", after: checkpoint))

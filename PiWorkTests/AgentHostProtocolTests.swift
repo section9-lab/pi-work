@@ -67,7 +67,47 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesStandardACPElicitationFormRequest() throws {
-        let data = Data(#"{"jsonrpc":"2.0","id":"elicitation-one","method":"elicitation/create","params":{"mode":"form","sessionId":"session-one","message":"Choose an action","requestedSchema":{"type":"object","properties":{"action":{"type":"string","title":"Action","oneOf":[{"const":"run","title":"Run"},{"const":"stop","title":"Stop"}]},"confirmed":{"type":"boolean","title":"Confirm","default":false}},"required":["action"]}}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "jsonrpc": "2.0",
+                "id": "elicitation-one",
+                "method": "elicitation/create",
+                "params": {
+                    "mode": "form",
+                    "sessionId": "session-one",
+                    "message": "Choose an action",
+                    "requestedSchema": {
+                        "type": "object",
+                        "properties": {
+                            "action": {
+                                "type": "string",
+                                "title": "Action",
+                                "oneOf": [
+                                    {
+                                        "const": "run",
+                                        "title": "Run"
+                                    },
+                                    {
+                                        "const": "stop",
+                                        "title": "Stop"
+                                    }
+                                ]
+                            },
+                            "confirmed": {
+                                "type": "boolean",
+                                "title": "Confirm",
+                                "default": false
+                            }
+                        },
+                        "required": [
+                            "action"
+                        ]
+                    }
+                }
+            }
+            """#.utf8
+        )
 
         XCTAssertEqual(
             try AgentHostServerEvent.decode(from: data),
@@ -100,7 +140,29 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesMinimalACPInitializeResponse() throws {
-        let data = Data(#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true},"sessionCapabilities":{"list":{},"resume":{}}},"authMethods":[{"id":"login","name":"Sign in"}]}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "protocolVersion": 1,
+                "agentCapabilities": {
+                    "loadSession": true,
+                    "promptCapabilities": {
+                        "image": true
+                    },
+                    "sessionCapabilities": {
+                        "list": {},
+                        "resume": {}
+                    }
+                },
+                "authMethods": [
+                    {
+                        "id": "login",
+                        "name": "Sign in"
+                    }
+                ]
+            }
+            """#.utf8
+        )
 
         let result = try JSONDecoder().decode(
             AgentHostACPInitializeResult.self,
@@ -163,7 +225,37 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesGroupedACPConfigOptions() throws {
-        let data = Data(#"{"configOptions":[{"id":"agent-model","name":"Model","category":"model","type":"select","currentValue":"anthropic/opus","options":[{"group":"anthropic","name":"Anthropic","options":[{"value":"anthropic/sonnet","name":"Sonnet"},{"value":"anthropic/opus","name":"Opus"}]}]}]}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "configOptions": [
+                    {
+                        "id": "agent-model",
+                        "name": "Model",
+                        "category": "model",
+                        "type": "select",
+                        "currentValue": "anthropic/opus",
+                        "options": [
+                            {
+                                "group": "anthropic",
+                                "name": "Anthropic",
+                                "options": [
+                                    {
+                                        "value": "anthropic/sonnet",
+                                        "name": "Sonnet"
+                                    },
+                                    {
+                                        "value": "anthropic/opus",
+                                        "name": "Opus"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+            """#.utf8
+        )
 
         let result = try JSONDecoder().decode(
             AgentHostACPSetConfigOptionResult.self,
@@ -233,7 +325,31 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesACPAgentMessageChunkIntoTheSessionProjection() throws {
-        let data = Data(#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-one","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"},"_meta":{"sequence":7,"turnId":"turn-one","phase":"delta","contentIndex":0,"generationIndex":0}}}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": "session-one",
+                    "update": {
+                        "sessionUpdate": "agent_message_chunk",
+                        "content": {
+                            "type": "text",
+                            "text": "hello"
+                        },
+                        "_meta": {
+                            "sequence": 7,
+                            "turnId": "turn-one",
+                            "phase": "delta",
+                            "contentIndex": 0,
+                            "generationIndex": 0
+                        }
+                    }
+                }
+            }
+            """#.utf8
+        )
 
         XCTAssertEqual(
             try AgentHostServerEvent.decode(from: data),
@@ -255,7 +371,25 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesACPUserMessageChunkWithItsStandardMessageID() throws {
-        let data = Data(#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-one","update":{"sessionUpdate":"user_message_chunk","messageId":"message-one","content":{"type":"text","text":"hello"}}}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": "session-one",
+                    "update": {
+                        "sessionUpdate": "user_message_chunk",
+                        "messageId": "message-one",
+                        "content": {
+                            "type": "text",
+                            "text": "hello"
+                        }
+                    }
+                }
+            }
+            """#.utf8
+        )
 
         XCTAssertEqual(
             try AgentHostServerEvent.decode(from: data),
@@ -271,7 +405,35 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesACPToolCallUpdateIntoTheSessionProjection() throws {
-        let data = Data(#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-one","update":{"sessionUpdate":"tool_call_update","toolCallId":"tool-one","title":"bash","status":"completed","content":[{"type":"content","content":{"type":"text","text":"done"}}],"rawOutput":{"exitCode":0}}}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": "session-one",
+                    "update": {
+                        "sessionUpdate": "tool_call_update",
+                        "toolCallId": "tool-one",
+                        "title": "bash",
+                        "status": "completed",
+                        "content": [
+                            {
+                                "type": "content",
+                                "content": {
+                                    "type": "text",
+                                    "text": "done"
+                                }
+                            }
+                        ],
+                        "rawOutput": {
+                            "exitCode": 0
+                        }
+                    }
+                }
+            }
+            """#.utf8
+        )
 
         XCTAssertEqual(
             try AgentHostServerEvent.decode(from: data),
@@ -294,7 +456,27 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesACPToolCallRawInputWithoutPiWorkSpecificFields() throws {
-        let data = Data(#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-one","update":{"sessionUpdate":"tool_call","toolCallId":"tool-one","title":"todo","status":"in_progress","rawInput":{"action":"add","text":"Verify UI"}}}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": "session-one",
+                    "update": {
+                        "sessionUpdate": "tool_call",
+                        "toolCallId": "tool-one",
+                        "title": "todo",
+                        "status": "in_progress",
+                        "rawInput": {
+                            "action": "add",
+                            "text": "Verify UI"
+                        }
+                    }
+                }
+            }
+            """#.utf8
+        )
 
         XCTAssertEqual(
             try AgentHostServerEvent.decode(from: data),
@@ -316,7 +498,22 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesPiWorkExtensionStatusSessionUpdate() throws {
-        let data = Data(#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-one","update":{"sessionUpdate":"_piWork/extension_status","key":"status-demo","text":"Ready"}}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": "session-one",
+                    "update": {
+                        "sessionUpdate": "_piWork/extension_status",
+                        "key": "status-demo",
+                        "text": "Ready"
+                    }
+                }
+            }
+            """#.utf8
+        )
 
         XCTAssertEqual(
             try AgentHostServerEvent.decode(from: data),
@@ -358,7 +555,66 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesStructuredACPToolCallContent() throws {
-        let data = Data(#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-one","update":{"sessionUpdate":"tool_call_update","toolCallId":"tool-one","title":"edit","status":"completed","content":[{"type":"diff","path":"/tmp/App.swift","oldText":"old","newText":"new"},{"type":"content","content":{"type":"image","mimeType":"image/png","data":"iVBORw==","uri":"file:///tmp/result.png"}},{"type":"content","content":{"type":"resource_link","name":"Docs","uri":"https://example.com/docs","title":"Reference","description":"API reference","mimeType":"text/html"}},{"type":"content","content":{"type":"resource","resource":{"uri":"file:///tmp/log.txt","mimeType":"text/plain","text":"log output"}}},{"type":"terminal","terminalId":"terminal-one"}]}}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": "session-one",
+                    "update": {
+                        "sessionUpdate": "tool_call_update",
+                        "toolCallId": "tool-one",
+                        "title": "edit",
+                        "status": "completed",
+                        "content": [
+                            {
+                                "type": "diff",
+                                "path": "/tmp/App.swift",
+                                "oldText": "old",
+                                "newText": "new"
+                            },
+                            {
+                                "type": "content",
+                                "content": {
+                                    "type": "image",
+                                    "mimeType": "image/png",
+                                    "data": "iVBORw==",
+                                    "uri": "file:///tmp/result.png"
+                                }
+                            },
+                            {
+                                "type": "content",
+                                "content": {
+                                    "type": "resource_link",
+                                    "name": "Docs",
+                                    "uri": "https://example.com/docs",
+                                    "title": "Reference",
+                                    "description": "API reference",
+                                    "mimeType": "text/html"
+                                }
+                            },
+                            {
+                                "type": "content",
+                                "content": {
+                                    "type": "resource",
+                                    "resource": {
+                                        "uri": "file:///tmp/log.txt",
+                                        "mimeType": "text/plain",
+                                        "text": "log output"
+                                    }
+                                }
+                            },
+                            {
+                                "type": "terminal",
+                                "terminalId": "terminal-one"
+                            }
+                        ]
+                    }
+                }
+            }
+            """#.utf8
+        )
 
         XCTAssertEqual(
             try AgentHostServerEvent.decode(from: data),
@@ -427,7 +683,41 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesACPPermissionRequestIntoTheApprovalProjection() throws {
-        let data = Data(#"{"jsonrpc":"2.0","id":"permission-1","method":"session/request_permission","params":{"sessionId":"session-one","toolCall":{"toolCallId":"tool-one","title":"bash","rawInput":{"summary":"bun test"},"_meta":{"sequence":9,"turnId":"turn-one"}},"options":[{"optionId":"yes","name":"Allow","kind":"allow_once"},{"optionId":"no","name":"Reject","kind":"reject_once"}]}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "jsonrpc": "2.0",
+                "id": "permission-1",
+                "method": "session/request_permission",
+                "params": {
+                    "sessionId": "session-one",
+                    "toolCall": {
+                        "toolCallId": "tool-one",
+                        "title": "bash",
+                        "rawInput": {
+                            "summary": "bun test"
+                        },
+                        "_meta": {
+                            "sequence": 9,
+                            "turnId": "turn-one"
+                        }
+                    },
+                    "options": [
+                        {
+                            "optionId": "yes",
+                            "name": "Allow",
+                            "kind": "allow_once"
+                        },
+                        {
+                            "optionId": "no",
+                            "name": "Reject",
+                            "kind": "reject_once"
+                        }
+                    ]
+                }
+            }
+            """#.utf8
+        )
 
         XCTAssertEqual(
             try AgentHostServerEvent.decode(from: data),
@@ -460,7 +750,48 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesSchemaDrivenExtensionSettingsWithoutExposingSecrets() throws {
-        let data = Data(#"{"extensions":[{"source":"npm:pi-demo","scope":"user","configurable":true,"fields":[{"path":"/enabled","title":"Enabled","kind":"boolean","value":"true","defaultValue":"true","hasValue":false},{"path":"/token","title":"API token","kind":"secure","hasValue":true},{"path":"/mode","title":"Mode","kind":"choice","value":"safe","hasValue":true,"options":[{"value":"safe","label":"Safe"}]}]}]}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "extensions": [
+                    {
+                        "source": "npm:pi-demo",
+                        "scope": "user",
+                        "configurable": true,
+                        "fields": [
+                            {
+                                "path": "/enabled",
+                                "title": "Enabled",
+                                "kind": "boolean",
+                                "value": "true",
+                                "defaultValue": "true",
+                                "hasValue": false
+                            },
+                            {
+                                "path": "/token",
+                                "title": "API token",
+                                "kind": "secure",
+                                "hasValue": true
+                            },
+                            {
+                                "path": "/mode",
+                                "title": "Mode",
+                                "kind": "choice",
+                                "value": "safe",
+                                "hasValue": true,
+                                "options": [
+                                    {
+                                        "value": "safe",
+                                        "label": "Safe"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+            """#.utf8
+        )
 
         let result = try JSONDecoder().decode(
             AgentHostExtensionSettingsResult.self,
@@ -563,7 +894,24 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesLiveSkillAndExtensionSlashCommands() throws {
-        let data = Data(#"{"commands":[{"name":"review","description":"Review the current changes","source":"extension"},{"name":"skill:ego-browser","description":"Browse and interact with websites","source":"skill"}]}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "commands": [
+                    {
+                        "name": "review",
+                        "description": "Review the current changes",
+                        "source": "extension"
+                    },
+                    {
+                        "name": "skill:ego-browser",
+                        "description": "Browse and interact with websites",
+                        "source": "skill"
+                    }
+                ]
+            }
+            """#.utf8
+        )
 
         let result = try JSONDecoder().decode(AgentHostSlashCommandsResult.self, from: data)
 
@@ -585,7 +933,25 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesCompactSkillUsageInSessionMessages() throws {
-        let data = Data(#"{"id":"message-one","role":"user","content":[{"type":"skill","name":"ego-browser"},{"type":"text","text":"使用这个再试试呢"}],"timestamp":"2026-08-09T00:00:00.000Z"}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "id": "message-one",
+                "role": "user",
+                "content": [
+                    {
+                        "type": "skill",
+                        "name": "ego-browser"
+                    },
+                    {
+                        "type": "text",
+                        "text": "使用这个再试试呢"
+                    }
+                ],
+                "timestamp": "2026-08-09T00:00:00.000Z"
+            }
+            """#.utf8
+        )
 
         let message = try JSONDecoder().decode(AgentHostSessionMessage.self, from: data)
 
@@ -599,7 +965,26 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesTruncatedToolOutputMetadata() throws {
-        let data = Data(#"{"id":"tool-message","role":"tool","content":[{"type":"text","text":"preview"}],"timestamp":"2026-08-09T00:00:00.000Z","toolCallId":"tool-one","toolName":"bash","isError":false,"toolOutputTruncated":true,"toolOutputBytes":100000}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "id": "tool-message",
+                "role": "tool",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": "preview"
+                    }
+                ],
+                "timestamp": "2026-08-09T00:00:00.000Z",
+                "toolCallId": "tool-one",
+                "toolName": "bash",
+                "isError": false,
+                "toolOutputTruncated": true,
+                "toolOutputBytes": 100000
+            }
+            """#.utf8
+        )
 
         let message = try JSONDecoder().decode(AgentHostSessionMessage.self, from: data)
 
@@ -608,7 +993,110 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesNormalizedSessionSnapshot() throws {
-        let data = Data(#"{"session":{"id":"session-one","path":"/tmp/session.jsonl","cwd":"/tmp/project","title":"Session integration"},"messages":[{"id":"message-one","role":"user","content":[{"type":"text","text":"Inspect this"},{"type":"image","mimeType":"image/png","data":"iVBORw0KGgo="}],"timestamp":"2026-08-09T00:00:00.000Z"},{"id":"message-two","role":"assistant","content":[{"type":"text","text":"Ready"},{"type":"toolCall","id":"tool-one","name":"read","argumentsSummary":"{\"path\":\"README.md\"}"}],"timestamp":"2026-08-09T00:00:01.000Z","provider":"openai","model":"gpt-test","stopReason":"toolUse"}],"history":{"revision":"revision-one","nextCursor":"cursor-one","hasMore":true},"state":"running","sequence":4,"turnId":"turn-one","gitBranch":"feature/session-picker","model":{"provider":"openai","id":"gpt-test","name":"GPT Test","contextWindow":128000,"maxTokens":16384,"reasoning":true,"supportsImages":true,"supportsFastMode":false},"contextUsage":{"tokens":96000,"contextWindow":128000,"percent":75},"thinkingLevel":"high","availableThinkingLevels":["off","low","medium","high","max"],"modelOptions":{"fastMode":{"supported":true,"enabled":false},"oneMillionContext":{"supported":true,"enabled":true}},"accessMode":"ask","pendingApprovals":[{"id":"approval-one","toolCallId":"tool-one","toolName":"bash","summary":"bun test"}],"extensionStatuses":{"status-demo":"Ready"}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "session": {
+                    "id": "session-one",
+                    "path": "/tmp/session.jsonl",
+                    "cwd": "/tmp/project",
+                    "title": "Session integration"
+                },
+                "messages": [
+                    {
+                        "id": "message-one",
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": "Inspect this"
+                            },
+                            {
+                                "type": "image",
+                                "mimeType": "image/png",
+                                "data": "iVBORw0KGgo="
+                            }
+                        ],
+                        "timestamp": "2026-08-09T00:00:00.000Z"
+                    },
+                    {
+                        "id": "message-two",
+                        "role": "assistant",
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": "Ready"
+                            },
+                            {
+                                "type": "toolCall",
+                                "id": "tool-one",
+                                "name": "read",
+                                "argumentsSummary": "{\"path\":\"README.md\"}"
+                            }
+                        ],
+                        "timestamp": "2026-08-09T00:00:01.000Z",
+                        "provider": "openai",
+                        "model": "gpt-test",
+                        "stopReason": "toolUse"
+                    }
+                ],
+                "history": {
+                    "revision": "revision-one",
+                    "nextCursor": "cursor-one",
+                    "hasMore": true
+                },
+                "state": "running",
+                "sequence": 4,
+                "turnId": "turn-one",
+                "gitBranch": "feature/session-picker",
+                "model": {
+                    "provider": "openai",
+                    "id": "gpt-test",
+                    "name": "GPT Test",
+                    "contextWindow": 128000,
+                    "maxTokens": 16384,
+                    "reasoning": true,
+                    "supportsImages": true,
+                    "supportsFastMode": false
+                },
+                "contextUsage": {
+                    "tokens": 96000,
+                    "contextWindow": 128000,
+                    "percent": 75
+                },
+                "thinkingLevel": "high",
+                "availableThinkingLevels": [
+                    "off",
+                    "low",
+                    "medium",
+                    "high",
+                    "max"
+                ],
+                "modelOptions": {
+                    "fastMode": {
+                        "supported": true,
+                        "enabled": false
+                    },
+                    "oneMillionContext": {
+                        "supported": true,
+                        "enabled": true
+                    }
+                },
+                "accessMode": "ask",
+                "pendingApprovals": [
+                    {
+                        "id": "approval-one",
+                        "toolCallId": "tool-one",
+                        "toolName": "bash",
+                        "summary": "bun test"
+                    }
+                ],
+                "extensionStatuses": {
+                    "status-demo": "Ready"
+                }
+            }
+            """#.utf8
+        )
 
         let snapshot = try JSONDecoder().decode(AgentHostSessionSnapshotResult.self, from: data)
 
@@ -698,7 +1186,29 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesTranscriptHistoryPage() throws {
-        let data = Data(#"{"sessionId":"session-one","messages":[{"id":"message-zero","role":"user","content":[{"type":"text","text":"Earlier"}],"timestamp":"2026-08-08T00:00:00.000Z"}],"revision":"revision-one","nextCursor":null,"hasMore":false}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "sessionId": "session-one",
+                "messages": [
+                    {
+                        "id": "message-zero",
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": "Earlier"
+                            }
+                        ],
+                        "timestamp": "2026-08-08T00:00:00.000Z"
+                    }
+                ],
+                "revision": "revision-one",
+                "nextCursor": null,
+                "hasMore": false
+            }
+            """#.utf8
+        )
 
         let page = try JSONDecoder().decode(
             AgentHostSessionTranscriptPageResult.self,
@@ -713,7 +1223,24 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesAvailableModels() throws {
-        let data = Data(#"{"models":[{"provider":"anthropic","id":"claude-test","name":"Claude Test","contextWindow":200000,"maxTokens":32000,"reasoning":true,"supportsImages":true,"supportsFastMode":false}]}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "models": [
+                    {
+                        "provider": "anthropic",
+                        "id": "claude-test",
+                        "name": "Claude Test",
+                        "contextWindow": 200000,
+                        "maxTokens": 32000,
+                        "reasoning": true,
+                        "supportsImages": true,
+                        "supportsFastMode": false
+                    }
+                ]
+            }
+            """#.utf8
+        )
 
         let result = try JSONDecoder().decode(AgentHostModelListResult.self, from: data)
 
@@ -734,7 +1261,20 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesAgentSettings() throws {
-        let data = Data(#"{"defaultModel":{"provider":"openai","modelId":"gpt-test"},"defaultThinkingLevel":"high","transport":"sse","compactionEnabled":false,"retryEnabled":true}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "defaultModel": {
+                    "provider": "openai",
+                    "modelId": "gpt-test"
+                },
+                "defaultThinkingLevel": "high",
+                "transport": "sse",
+                "compactionEnabled": false,
+                "retryEnabled": true
+            }
+            """#.utf8
+        )
 
         let settings = try JSONDecoder().decode(AgentHostSettings.self, from: data)
 
@@ -775,7 +1315,24 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testAvailableModelExposesItsFastModeCapability() throws {
-        let data = Data(#"{"models":[{"provider":"openai-codex","id":"gpt-5.6-sol","name":"GPT-5.6 Sol","contextWindow":272000,"maxTokens":128000,"reasoning":true,"supportsImages":true,"supportsFastMode":true}]}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "models": [
+                    {
+                        "provider": "openai-codex",
+                        "id": "gpt-5.6-sol",
+                        "name": "GPT-5.6 Sol",
+                        "contextWindow": 272000,
+                        "maxTokens": 128000,
+                        "reasoning": true,
+                        "supportsImages": true,
+                        "supportsFastMode": true
+                    }
+                ]
+            }
+            """#.utf8
+        )
 
         let result = try JSONDecoder().decode(AgentHostModelListResult.self, from: data)
         let capability = Mirror(reflecting: try XCTUnwrap(result.models.first))
@@ -874,7 +1431,21 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesSessionStateChangedEvent() throws {
-        let data = Data(#"{"version":1,"kind":"event","event":"session.stateChanged","payload":{"sessionId":"session-one","sequence":3,"turnId":"turn-one","state":"running"}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "version": 1,
+                "kind": "event",
+                "event": "session.stateChanged",
+                "payload": {
+                    "sessionId": "session-one",
+                    "sequence": 3,
+                    "turnId": "turn-one",
+                    "state": "running"
+                }
+            }
+            """#.utf8
+        )
 
         let event = try AgentHostServerEvent.decode(from: data)
 
@@ -892,7 +1463,26 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesContextUsageWhenSessionBecomesIdle() throws {
-        let data = Data(#"{"version":1,"kind":"event","event":"session.stateChanged","payload":{"sessionId":"session-one","sequence":5,"turnId":"turn-one","state":"idle","contextUsage":{"tokens":96000,"contextWindow":128000,"percent":75}}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "version": 1,
+                "kind": "event",
+                "event": "session.stateChanged",
+                "payload": {
+                    "sessionId": "session-one",
+                    "sequence": 5,
+                    "turnId": "turn-one",
+                    "state": "idle",
+                    "contextUsage": {
+                        "tokens": 96000,
+                        "contextWindow": 128000,
+                        "percent": 75
+                    }
+                }
+            }
+            """#.utf8
+        )
 
         let event = try AgentHostServerEvent.decode(from: data)
 
@@ -915,7 +1505,21 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesSessionMessageDeltaEvent() throws {
-        let data = Data(#"{"version":1,"kind":"event","event":"session.messageDelta","payload":{"sessionId":"session-one","sequence":4,"turnId":"turn-one","delta":"Hello"}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "version": 1,
+                "kind": "event",
+                "event": "session.messageDelta",
+                "payload": {
+                    "sessionId": "session-one",
+                    "sequence": 4,
+                    "turnId": "turn-one",
+                    "delta": "Hello"
+                }
+            }
+            """#.utf8
+        )
 
         let event = try AgentHostServerEvent.decode(from: data)
 
@@ -933,7 +1537,23 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesSessionToolStartedEvent() throws {
-        let data = Data(#"{"version":1,"kind":"event","event":"session.toolStarted","payload":{"sessionId":"session-one","sequence":5,"turnId":"turn-one","toolCallId":"tool-one","toolName":"read","summary":"{\"path\":\"README.md\"}"}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "version": 1,
+                "kind": "event",
+                "event": "session.toolStarted",
+                "payload": {
+                    "sessionId": "session-one",
+                    "sequence": 5,
+                    "turnId": "turn-one",
+                    "toolCallId": "tool-one",
+                    "toolName": "read",
+                    "summary": "{\"path\":\"README.md\"}"
+                }
+            }
+            """#.utf8
+        )
 
         let event = try AgentHostServerEvent.decode(from: data)
 
@@ -953,7 +1573,23 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesSessionToolUpdatedEvent() throws {
-        let data = Data(#"{"version":1,"kind":"event","event":"session.toolUpdated","payload":{"sessionId":"session-one","sequence":6,"turnId":"turn-one","toolCallId":"tool-one","toolName":"read","output":"First line"}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "version": 1,
+                "kind": "event",
+                "event": "session.toolUpdated",
+                "payload": {
+                    "sessionId": "session-one",
+                    "sequence": 6,
+                    "turnId": "turn-one",
+                    "toolCallId": "tool-one",
+                    "toolName": "read",
+                    "output": "First line"
+                }
+            }
+            """#.utf8
+        )
 
         let event = try AgentHostServerEvent.decode(from: data)
 
@@ -973,7 +1609,24 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesSessionToolCompletedEvent() throws {
-        let data = Data(#"{"version":1,"kind":"event","event":"session.toolCompleted","payload":{"sessionId":"session-one","sequence":7,"turnId":"turn-one","toolCallId":"tool-one","toolName":"read","output":"README contents","isError":false}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "version": 1,
+                "kind": "event",
+                "event": "session.toolCompleted",
+                "payload": {
+                    "sessionId": "session-one",
+                    "sequence": 7,
+                    "turnId": "turn-one",
+                    "toolCallId": "tool-one",
+                    "toolName": "read",
+                    "output": "README contents",
+                    "isError": false
+                }
+            }
+            """#.utf8
+        )
 
         let event = try AgentHostServerEvent.decode(from: data)
 
@@ -994,7 +1647,23 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesLegacyToolCompletionWithoutOutput() throws {
-        let data = Data(#"{"version":1,"kind":"event","event":"session.toolCompleted","payload":{"sessionId":"session-one","sequence":7,"turnId":"turn-one","toolCallId":"tool-one","toolName":"read","isError":false}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "version": 1,
+                "kind": "event",
+                "event": "session.toolCompleted",
+                "payload": {
+                    "sessionId": "session-one",
+                    "sequence": 7,
+                    "turnId": "turn-one",
+                    "toolCallId": "tool-one",
+                    "toolName": "read",
+                    "isError": false
+                }
+            }
+            """#.utf8
+        )
 
         let event = try AgentHostServerEvent.decode(from: data)
 
@@ -1015,7 +1684,24 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesSessionApprovalRequestedEvent() throws {
-        let data = Data(#"{"version":1,"kind":"event","event":"session.approvalRequested","payload":{"sessionId":"session-one","sequence":7,"turnId":"turn-one","requestId":"approval-one","toolCallId":"tool-one","toolName":"bash","summary":"bun test"}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "version": 1,
+                "kind": "event",
+                "event": "session.approvalRequested",
+                "payload": {
+                    "sessionId": "session-one",
+                    "sequence": 7,
+                    "turnId": "turn-one",
+                    "requestId": "approval-one",
+                    "toolCallId": "tool-one",
+                    "toolName": "bash",
+                    "summary": "bun test"
+                }
+            }
+            """#.utf8
+        )
 
         let event = try AgentHostServerEvent.decode(from: data)
 
@@ -1036,7 +1722,22 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesSessionErrorEvent() throws {
-        let data = Data(#"{"version":1,"kind":"event","event":"session.error","payload":{"sessionId":"session-one","sequence":7,"turnId":"turn-one","code":"agent_error","message":"Model request failed"}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "version": 1,
+                "kind": "event",
+                "event": "session.error",
+                "payload": {
+                    "sessionId": "session-one",
+                    "sequence": 7,
+                    "turnId": "turn-one",
+                    "code": "agent_error",
+                    "message": "Model request failed"
+                }
+            }
+            """#.utf8
+        )
 
         let event = try AgentHostServerEvent.decode(from: data)
 
@@ -1055,7 +1756,22 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesHostHelloEvent() throws {
-        let data = Data(#"{"version":1,"kind":"event","event":"host.hello","payload":{"hostVersion":"0.1.0","piVersion":"0.83.0","capabilities":["sessions.list"]}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "version": 1,
+                "kind": "event",
+                "event": "host.hello",
+                "payload": {
+                    "hostVersion": "0.1.0",
+                    "piVersion": "0.83.0",
+                    "capabilities": [
+                        "sessions.list"
+                    ]
+                }
+            }
+            """#.utf8
+        )
 
         let event = try JSONDecoder().decode(
             AgentHostEvent<AgentHostHelloPayload>.self,
@@ -1070,7 +1786,22 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testServerEventDecoderDecodesHostHello() throws {
-        let data = Data(#"{"version":1,"kind":"event","event":"host.hello","payload":{"hostVersion":"0.1.0","piVersion":"0.83.0","capabilities":["sessions.list"]}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "version": 1,
+                "kind": "event",
+                "event": "host.hello",
+                "payload": {
+                    "hostVersion": "0.1.0",
+                    "piVersion": "0.83.0",
+                    "capabilities": [
+                        "sessions.list"
+                    ]
+                }
+            }
+            """#.utf8
+        )
 
         let event = try AgentHostServerEvent.decode(from: data)
 
@@ -1096,7 +1827,30 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesAuthenticationPromptEvent() throws {
-        let data = Data(#"{"version":1,"kind":"event","event":"auth.prompt","payload":{"flowId":"flow-one","providerId":"openai-codex","sequence":1,"promptId":"prompt-one","type":"select","message":"Choose login","options":[{"id":"browser","label":"Browser","description":"Use the default browser"}]}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "version": 1,
+                "kind": "event",
+                "event": "auth.prompt",
+                "payload": {
+                    "flowId": "flow-one",
+                    "providerId": "openai-codex",
+                    "sequence": 1,
+                    "promptId": "prompt-one",
+                    "type": "select",
+                    "message": "Choose login",
+                    "options": [
+                        {
+                            "id": "browser",
+                            "label": "Browser",
+                            "description": "Use the default browser"
+                        }
+                    ]
+                }
+            }
+            """#.utf8
+        )
 
         let event = try AgentHostServerEvent.decode(from: data)
 
@@ -1125,7 +1879,24 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testAuthenticationPromptDecodesEmptyResponsePolicy() throws {
-        let data = Data(#"{"version":1,"kind":"event","event":"auth.prompt","payload":{"flowId":"flow-one","providerId":"github-copilot","sequence":1,"promptId":"prompt-one","type":"text","message":"Choose a GitHub host","allowsEmpty":true}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "version": 1,
+                "kind": "event",
+                "event": "auth.prompt",
+                "payload": {
+                    "flowId": "flow-one",
+                    "providerId": "github-copilot",
+                    "sequence": 1,
+                    "promptId": "prompt-one",
+                    "type": "text",
+                    "message": "Choose a GitHub host",
+                    "allowsEmpty": true
+                }
+            }
+            """#.utf8
+        )
 
         let event = try AgentHostServerEvent.decode(from: data)
         guard case .authPrompt(let payload) = event else {
@@ -1136,7 +1907,40 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesProviderAuthenticationSnapshotsWithoutSecrets() throws {
-        let data = Data(#"{"providers":[{"id":"openai-codex","name":"OpenAI Codex","methods":[{"type":"oauth","name":"OpenAI Codex OAuth","loginLabel":"Sign in with ChatGPT"},{"type":"api_key","name":"OpenAI API key"}],"status":{"configured":true,"source":"stored","credentialType":"oauth","canDisconnect":true,"label":"OAuth"},"models":{"total":4,"available":4}}]}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "providers": [
+                    {
+                        "id": "openai-codex",
+                        "name": "OpenAI Codex",
+                        "methods": [
+                            {
+                                "type": "oauth",
+                                "name": "OpenAI Codex OAuth",
+                                "loginLabel": "Sign in with ChatGPT"
+                            },
+                            {
+                                "type": "api_key",
+                                "name": "OpenAI API key"
+                            }
+                        ],
+                        "status": {
+                            "configured": true,
+                            "source": "stored",
+                            "credentialType": "oauth",
+                            "canDisconnect": true,
+                            "label": "OAuth"
+                        },
+                        "models": {
+                            "total": 4,
+                            "available": 4
+                        }
+                    }
+                ]
+            }
+            """#.utf8
+        )
 
         let result = try JSONDecoder().decode(AgentHostProviderListResult.self, from: data)
 
@@ -1176,7 +1980,25 @@ final class AgentHostProtocolTests: XCTestCase {
 
     func testDecodesAuthenticationNoticeCompletionAndModelChangeEvents() throws {
         let authURL = try AgentHostServerEvent.decode(
-            from: Data(#"{"version":1,"kind":"event","event":"auth.notice","payload":{"flowId":"flow-one","providerId":"openai-codex","sequence":2,"notice":{"type":"auth_url","url":"https://example.com/oauth","instructions":"Continue in your browser"}}}"#.utf8)
+            from: Data(
+                #"""
+                {
+                    "version": 1,
+                    "kind": "event",
+                    "event": "auth.notice",
+                    "payload": {
+                        "flowId": "flow-one",
+                        "providerId": "openai-codex",
+                        "sequence": 2,
+                        "notice": {
+                            "type": "auth_url",
+                            "url": "https://example.com/oauth",
+                            "instructions": "Continue in your browser"
+                        }
+                    }
+                }
+                """#.utf8
+            )
         )
         XCTAssertEqual(
             authURL,
@@ -1194,7 +2016,27 @@ final class AgentHostProtocolTests: XCTestCase {
         )
 
         let deviceCode = try AgentHostServerEvent.decode(
-            from: Data(#"{"version":1,"kind":"event","event":"auth.notice","payload":{"flowId":"flow-one","providerId":"openai-codex","sequence":3,"notice":{"type":"device_code","userCode":"ABCD-EFGH","verificationUri":"https://example.com/device","intervalSeconds":5,"expiresInSeconds":900}}}"#.utf8)
+            from: Data(
+                #"""
+                {
+                    "version": 1,
+                    "kind": "event",
+                    "event": "auth.notice",
+                    "payload": {
+                        "flowId": "flow-one",
+                        "providerId": "openai-codex",
+                        "sequence": 3,
+                        "notice": {
+                            "type": "device_code",
+                            "userCode": "ABCD-EFGH",
+                            "verificationUri": "https://example.com/device",
+                            "intervalSeconds": 5,
+                            "expiresInSeconds": 900
+                        }
+                    }
+                }
+                """#.utf8
+            )
         )
         XCTAssertEqual(
             deviceCode,
@@ -1214,7 +2056,21 @@ final class AgentHostProtocolTests: XCTestCase {
         )
 
         let finished = try AgentHostServerEvent.decode(
-            from: Data(#"{"version":1,"kind":"event","event":"auth.finished","payload":{"flowId":"flow-one","providerId":"openai-codex","sequence":4,"outcome":"succeeded"}}"#.utf8)
+            from: Data(
+                #"""
+                {
+                    "version": 1,
+                    "kind": "event",
+                    "event": "auth.finished",
+                    "payload": {
+                        "flowId": "flow-one",
+                        "providerId": "openai-codex",
+                        "sequence": 4,
+                        "outcome": "succeeded"
+                    }
+                }
+                """#.utf8
+            )
         )
         XCTAssertEqual(
             finished,
@@ -1470,7 +2326,24 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesAssistantContentAsARecognizedSessionEvent() throws {
-        let data = Data(#"{"version":1,"kind":"event","event":"session.assistantContent","payload":{"sessionId":"session-one","sequence":2,"turnId":"turn-one","generationIndex":0,"phase":"start","contentType":"thinking","contentIndex":0}}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "version": 1,
+                "kind": "event",
+                "event": "session.assistantContent",
+                "payload": {
+                    "sessionId": "session-one",
+                    "sequence": 2,
+                    "turnId": "turn-one",
+                    "generationIndex": 0,
+                    "phase": "start",
+                    "contentType": "thinking",
+                    "contentIndex": 0
+                }
+            }
+            """#.utf8
+        )
 
         let event = try AgentHostServerEvent.decode(from: data)
 
@@ -1494,7 +2367,57 @@ final class AgentHostProtocolTests: XCTestCase {
     }
 
     func testDecodesProviderVisibleThinkingText() throws {
-        let data = Data(#"{"session":{"id":"session-one","path":"/tmp/session.jsonl","cwd":"/tmp/project","title":"Thinking"},"messages":[{"id":"assistant-one","role":"assistant","content":[{"type":"thinking","thinking":"Visible summary","redacted":false},{"type":"text","text":"Answer"}],"timestamp":"2026-08-09T00:00:01.000Z"}],"state":"idle","sequence":0,"turnId":null,"model":null,"thinkingLevel":"high","availableThinkingLevels":["off","high"],"modelOptions":{"fastMode":{"supported":false,"enabled":false},"oneMillionContext":{"supported":false,"enabled":false}},"accessMode":"ask","pendingApprovals":[]}"#.utf8)
+        let data = Data(
+            #"""
+            {
+                "session": {
+                    "id": "session-one",
+                    "path": "/tmp/session.jsonl",
+                    "cwd": "/tmp/project",
+                    "title": "Thinking"
+                },
+                "messages": [
+                    {
+                        "id": "assistant-one",
+                        "role": "assistant",
+                        "content": [
+                            {
+                                "type": "thinking",
+                                "thinking": "Visible summary",
+                                "redacted": false
+                            },
+                            {
+                                "type": "text",
+                                "text": "Answer"
+                            }
+                        ],
+                        "timestamp": "2026-08-09T00:00:01.000Z"
+                    }
+                ],
+                "state": "idle",
+                "sequence": 0,
+                "turnId": null,
+                "model": null,
+                "thinkingLevel": "high",
+                "availableThinkingLevels": [
+                    "off",
+                    "high"
+                ],
+                "modelOptions": {
+                    "fastMode": {
+                        "supported": false,
+                        "enabled": false
+                    },
+                    "oneMillionContext": {
+                        "supported": false,
+                        "enabled": false
+                    }
+                },
+                "accessMode": "ask",
+                "pendingApprovals": []
+            }
+            """#.utf8
+        )
 
         let snapshot = try JSONDecoder().decode(AgentHostSessionSnapshotResult.self, from: data)
 

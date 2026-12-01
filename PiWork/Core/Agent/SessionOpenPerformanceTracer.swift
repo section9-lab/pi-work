@@ -194,7 +194,17 @@ final class SessionOpenPerformanceTracer {
         let transcript = event.transcriptCount.map(String.init) ?? "-"
         let hasEarlier = event.hasEarlierMessages.map(String.init) ?? "-"
         logger.notice(
-            "session_open trace=\(event.traceID.uuidString, privacy: .public) session=\(event.sessionID, privacy: .public) profile=\(String(describing: event.profile), privacy: .public) stage=\(event.stage.rawValue, privacy: .public) total_ms=\(event.elapsedMilliseconds, format: .fixed(precision: 3)) stage_ms=\(event.stageMilliseconds, format: .fixed(precision: 3)) messages=\(messages, privacy: .public) transcript=\(transcript, privacy: .public) has_earlier=\(hasEarlier, privacy: .public)"
+            """
+            session_open trace=\(event.traceID.uuidString, privacy: .public) \
+            session=\(event.sessionID, privacy: .public) \
+            profile=\(String(describing: event.profile), privacy: .public) \
+            stage=\(event.stage.rawValue, privacy: .public) \
+            total_ms=\(event.elapsedMilliseconds, format: .fixed(precision: 3)) \
+            stage_ms=\(event.stageMilliseconds, format: .fixed(precision: 3)) \
+            messages=\(messages, privacy: .public) \
+            transcript=\(transcript, privacy: .public) \
+            has_earlier=\(hasEarlier, privacy: .public)
+            """
         )
     }
 }

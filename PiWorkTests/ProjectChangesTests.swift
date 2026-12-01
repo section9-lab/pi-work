@@ -160,7 +160,19 @@ final class ProjectChangesTests: XCTestCase {
     }
 
     func testDiffLineNumbersAndHeaderPrefixes() {
-        let diff = FileDiff.parse("diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -4,2 +4,3 @@ function\n context\n-old\n+new\n+++literal\n\\ No newline at end of file\n")
+        let diff = FileDiff.parse(
+            #"""
+            diff --git a/a b/a
+            --- a/a
+            +++ b/a
+            @@ -4,2 +4,3 @@ function
+             context
+            -old
+            +new
+            +++literal
+            \ No newline at end of file
+            """#
+        )
         XCTAssertEqual(diff.additions, 2)
         XCTAssertEqual(diff.deletions, 1)
         let context = diff.lines.first { $0.kind == .context }
@@ -225,7 +237,20 @@ final class ProjectChangesTests: XCTestCase {
     }
 
     func testMultiplePatchHeadersDoNotCountAsChangedCode() {
-        let diff = FileDiff.parse("diff --git a/old b/old\n--- a/old\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\ndiff --git a/new b/new\n--- /dev/null\n+++ b/new\n@@ -0,0 +1 @@\n+new\n")
+        let diff = FileDiff.parse(
+            #"""
+            diff --git a/old b/old
+            --- a/old
+            +++ /dev/null
+            @@ -1 +0,0 @@
+            -old
+            diff --git a/new b/new
+            --- /dev/null
+            +++ b/new
+            @@ -0,0 +1 @@
+            +new
+            """#
+        )
         XCTAssertEqual(diff.additions, 1)
         XCTAssertEqual(diff.deletions, 1)
         XCTAssertEqual(diff.lines.first { $0.text == "+new" }?.newNumber, 1)

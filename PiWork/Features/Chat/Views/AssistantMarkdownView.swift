@@ -142,7 +142,12 @@ struct AssistantMarkdownView: View {
     private var usesSource: Bool { source != nil && blockID != nil }
     private func synchronize() {
         presentation.renderAllowed = renderGate()
-        if let source, let blockID { presentation.connect(to: source, blockID: blockID) } else { presentation.disconnect(); presentation.update(text: text, isStreaming: isStreaming) }
+        if let source, let blockID {
+            presentation.connect(to: source, blockID: blockID)
+        } else {
+            presentation.disconnect()
+            presentation.update(text: text, isStreaming: isStreaming)
+        }
     }
 
     /// Markdown is only parsed for streaming rows that are at or near the

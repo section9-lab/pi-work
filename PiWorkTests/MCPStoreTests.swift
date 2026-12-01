@@ -30,7 +30,14 @@ final class MCPStoreTests: XCTestCase {
         let service = MCPTestService()
         let store = MCPStore(service: service)
         await store.load()
-        let saved = await store.save(MCPSaveParameters(name: "fixture", configurationJSON: "{\"url\":\"https://example.com/mcp\"}", allowInChat: true, readOnlyTools: ["mcp__fixture__read"]))
+        let saved = await store.save(
+            MCPSaveParameters(
+                name: "fixture",
+                configurationJSON: "{\"url\":\"https://example.com/mcp\"}",
+                allowInChat: true,
+                readOnlyTools: ["mcp__fixture__read"]
+            )
+        )
         XCTAssertTrue(saved)
         let parameters = await service.lastSave
         XCTAssertEqual(parameters?.readOnlyTools, ["mcp__fixture__read"])
@@ -100,7 +107,13 @@ private actor MCPTestService: MCPServicing {
     private func snapshot() -> MCPSnapshot {
         MCPSnapshot(servers: [MCPServer(name: "fixture", transport: "http", enabled: true,
             configurationJSON: "{\"url\":\"https://example.com/mcp\"}", allowInChat: false,
-            readOnlyTools: [], status: "connected", tools: [MCPTool(name: "read", callName: "mcp__fixture__read", description: "Read a record", readOnly: true)],
+            readOnlyTools: [], status: "connected",
+            tools: [
+                MCPTool(
+                    name: "read", callName: "mcp__fixture__read",
+                    description: "Read a record", readOnly: true
+                )
+            ],
             error: nil, canLogin: true, signedIn: false)], errors: [],
             auth: authURL.map { MCPAuthentication(name: "fixture", state: "authorizing", url: $0, error: nil) })
     }

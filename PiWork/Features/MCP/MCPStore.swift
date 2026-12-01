@@ -122,7 +122,12 @@ final class MCPStore: ObservableObject {
         }
         for server in candidates {
             guard !Task.isCancelled else { return }
-            do { apply(try await service.performMCPAction(MCPActionParameters(name: server.name, action: "check"))) } catch { errorMessage = error.localizedDescription }
+            do {
+                let parameters = MCPActionParameters(name: server.name, action: "check")
+                apply(try await service.performMCPAction(parameters))
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 

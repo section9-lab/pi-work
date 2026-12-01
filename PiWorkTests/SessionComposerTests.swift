@@ -1201,7 +1201,14 @@ final class SessionComposerTests: XCTestCase {
             SessionTranscriptMessage(id: "old", role: .user, parts: [.text(id: "old-text", text: "Earlier question")], timestamp: ""),
             SessionTranscriptMessage(id: "reply", role: .assistant, parts: [.text(id: "reply-text", text: "Response")], timestamp: ""),
             SessionTranscriptMessage(id: "image", role: .user, parts: [.image(id: "image", mimeType: "image/png", data: nil)], timestamp: ""),
-            SessionTranscriptMessage(id: "latest", role: .user, parts: [.text(id: "first", text: "Latest"), .text(id: "second", text: "question")], timestamp: "")
+            SessionTranscriptMessage(
+                id: "latest", role: .user,
+                parts: [
+                    .text(id: "first", text: "Latest"),
+                    .text(id: "second", text: "question")
+                ],
+                timestamp: ""
+            )
         ]
         XCTAssertEqual(SessionComposerState.promptHistory(inTranscript: transcript), ["Earlier question", "Latest\nquestion"])
     }

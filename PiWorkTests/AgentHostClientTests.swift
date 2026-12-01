@@ -20,7 +20,9 @@ final class AgentHostClientTests: XCTestCase {
     }
 
     func testClientAddsSystemPathToInheritedEnvironment() async throws {
-        let script = #"read _; case ":$PATH:" in *:/usr/bin:*) result=found;; *) result=missing;; esac; printf '{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentInfo":{"name":"pi-work-agent-host","version":"%s"},"_meta":{"capabilities":[]}}}\n' "$result"; /bin/cat >/dev/null"#
+        let script = #"read _; case ":$PATH:" in *:/usr/bin:*) result=found;; *) result=missing;; esac; printf '{"jsonrpc":"2.0","#
+            + #""id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentInfo":{"name":"pi-work-agent-host","version":"%s"},"_meta":{"#
+            + #""capabilities":[]}}}\n' "$result"; /bin/cat >/dev/null"#
         let client = AgentHostClient(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script],
@@ -32,7 +34,8 @@ final class AgentHostClientTests: XCTestCase {
     }
 
     func testClientDoesNotAddSystemPathToIsolatedEnvironment() async throws {
-        let script = #"read _; printf '{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentInfo":{"name":"pi-work-agent-host","version":"%s"},"_meta":{"capabilities":[]}}}\n' "$PATH"; /bin/cat >/dev/null"#
+        let script = #"read _; printf '{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentInfo":{"#
+            + #""name":"pi-work-agent-host","version":"%s"},"_meta":{"capabilities":[]}}}\n' "$PATH"; /bin/cat >/dev/null"#
         let client = AgentHostClient(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script],
@@ -45,7 +48,9 @@ final class AgentHostClientTests: XCTestCase {
     }
 
     func testClientNegotiatesACPAndPassesPrivateEnvironmentToTheHost() async throws {
-        let script = #"read _; printf '{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentInfo":{"name":"pi-work-agent-host","version":"%s"},"_meta":{"piVersion":"0.84.1","capabilities":[]}}}\n' "$PI_WORK_AUTH_PATH"; cat >/dev/null"#
+        let script = #"read _; printf '{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentInfo":{"#
+            + #""name":"pi-work-agent-host","version":"%s"},"_meta":{"piVersion":"0.84.1","capabilities":[]}}}\n' "$PI_WORK_AUTH_PATH"; cat "#
+            + #">/dev/null"#
         let client = AgentHostClient(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script],
@@ -60,7 +65,9 @@ final class AgentHostClientTests: XCTestCase {
     }
 
     func testClientRemovesTestHarnessConfigurationBeforeACPInitialize() async throws {
-        let script = #"read _; printf '{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentInfo":{"name":"pi-work-agent-host","version":"%s"},"_meta":{"capabilities":[]}}}\n' "${XCTestConfigurationFilePath:-missing}"; cat >/dev/null"#
+        let script = #"read _; printf '{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentInfo":{"#
+            + #""name":"pi-work-agent-host","version":"%s"},"_meta":{"capabilities":[]}}}\n' "${XCTestConfigurationFilePath:-missing}"; cat "#
+            + #">/dev/null"#
         let client = AgentHostClient(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -73,8 +80,11 @@ final class AgentHostClientTests: XCTestCase {
     }
 
     func testClientCorrelatesJSONRPCResponsesAndACPUpdatesIndependently() async throws {
-        let initialize = #"{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentInfo":{"name":"pi-work-agent-host","version":"test-host"},"_meta":{"capabilities":["sessions.list"]}}}"#
-        let event = #"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-one","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Hello"},"_meta":{"sequence":2,"turnId":"turn-one","phase":"delta","contentIndex":0,"generationIndex":0}}}}"#
+        let initialize = #"{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentInfo":{"name":"pi-work-agent-host","version":"#
+            + #""test-host"},"_meta":{"capabilities":["sessions.list"]}}}"#
+        let event = #"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"session-one","update":{"sessionUpdate":"agent_message_chunk","#
+            + #""content":{"type":"text","text":"Hello"},"_meta":{"sequence":2,"turnId":"turn-one","phase":"delta","contentIndex":0,"#
+            + #""generationIndex":0}}}}"#
         let response = #"{"jsonrpc":"2.0","id":"list-1","result":{"sessions":[]}}"#
         let script = "read _; printf '%s\\n' '\(initialize)'; read _; printf '%s\\n' '\(event)'; printf '%s\\n' '\(response)'; cat >/dev/null"
         let client = AgentHostClient(
@@ -119,7 +129,8 @@ final class AgentHostClientTests: XCTestCase {
 
     func testClientPreservesACPFailureMessageForDisplay() async throws {
         let initialize = #"{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentCapabilities":{},"authMethods":[]}}"#
-        let response = #"{"jsonrpc":"2.0","id":"update-1","error":{"code":-32000,"message":"Package update failed: registry unavailable","data":{"code":"invalid_request"}}}"#
+        let response = #"{"jsonrpc":"2.0","id":"update-1","error":{"code":-32000,"message":"Package update failed: registry unavailable","data":{"code":"#
+            + #""invalid_request"}}}"#
         let script = "read _; printf '%s\\n' '\(initialize)'; read _; printf '%s\\n' '\(response)'; cat >/dev/null"
         let client = AgentHostClient(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
@@ -142,7 +153,8 @@ final class AgentHostClientTests: XCTestCase {
     }
 
     func testClientReturnsACPRequestTimeoutWhenHostDoesNotRespond() async throws {
-        let initialize = #"{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentInfo":{"name":"pi-work-agent-host","version":"test-host"},"_meta":{"capabilities":[]}}}"#
+        let initialize = #"{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentInfo":{"name":"pi-work-agent-host","version":"#
+            + #""test-host"},"_meta":{"capabilities":[]}}}"#
         let script = "read _; printf '%s\\n' '\(initialize)'; read _; cat >/dev/null"
         let client = AgentHostClient(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
@@ -172,8 +184,11 @@ final class AgentHostClientTests: XCTestCase {
             .appendingPathComponent("pi-work-permission-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: markerURL) }
         let initialize = #"{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentCapabilities":{},"authMethods":[]}}"#
-        let permission = #"{"jsonrpc":"2.0","id":"permission-1","method":"session/request_permission","params":{"sessionId":"session-one","toolCall":{"toolCallId":"tool-one","title":"bash"},"options":[{"optionId":"yes","name":"Allow","kind":"allow_once"},{"optionId":"no","name":"Reject","kind":"reject_once"}]}}"#
-        let script = "read _; printf '%s\\n' '\(initialize)'; printf '%s\\n' '\(permission)'; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; cat >/dev/null"
+        let permission = #"{"jsonrpc":"2.0","id":"permission-1","method":"session/request_permission","params":{"sessionId":"session-one","toolCall":{"#
+            + #""toolCallId":"tool-one","title":"bash"},"options":[{"optionId":"yes","name":"Allow","kind":"allow_once"},{"optionId":"no","name":"#
+            + #""Reject","kind":"reject_once"}]}}"#
+        let script = "read _; printf '%s\\n' '\(initialize)'; printf '%s\\n' '\(permission)'; IFS= read -r line; printf '%s\\n' \"$line\" > "
+            + "'\(markerURL.path)'; cat >/dev/null"
         let client = AgentHostClient(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -205,8 +220,10 @@ final class AgentHostClientTests: XCTestCase {
             .appendingPathComponent("pi-work-permission-cancel-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: markerURL) }
         let initialize = #"{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentCapabilities":{},"authMethods":[]}}"#
-        let permission = #"{"jsonrpc":"2.0","id":42,"method":"session/request_permission","params":{"sessionId":"session-one","toolCall":{"toolCallId":"tool-one","title":"bash"},"options":[{"optionId":"yes","name":"Allow","kind":"allow_once"}]}}"#
-        let script = "read _; printf '%s\\n' '\(initialize)'; printf '%s\\n' '\(permission)'; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; cat >/dev/null"
+        let permission = #"{"jsonrpc":"2.0","id":42,"method":"session/request_permission","params":{"sessionId":"session-one","toolCall":{"toolCallId":"#
+            + #""tool-one","title":"bash"},"options":[{"optionId":"yes","name":"Allow","kind":"allow_once"}]}}"#
+        let script = "read _; printf '%s\\n' '\(initialize)'; printf '%s\\n' '\(permission)'; IFS= read -r line; printf '%s\\n' \"$line\" > "
+            + "'\(markerURL.path)'; cat >/dev/null"
         let client = AgentHostClient(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -238,8 +255,10 @@ final class AgentHostClientTests: XCTestCase {
             .appendingPathComponent("pi-work-elicitation-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: markerURL) }
         let initialize = #"{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentCapabilities":{},"authMethods":[]}}"#
-        let elicitation = #"{"jsonrpc":"2.0","id":73,"method":"elicitation/create","params":{"mode":"form","sessionId":"session-one","message":"Choose","requestedSchema":{"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}}}"#
-        let script = "read _; printf '%s\\n' '\(initialize)'; printf '%s\\n' '\(elicitation)'; IFS= read -r line; printf '%s\\n' \"$line\" > '\(markerURL.path)'; cat >/dev/null"
+        let elicitation = #"{"jsonrpc":"2.0","id":73,"method":"elicitation/create","params":{"mode":"form","sessionId":"session-one","message":"Choose","#
+            + #""requestedSchema":{"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}}}"#
+        let script = "read _; printf '%s\\n' '\(initialize)'; printf '%s\\n' '\(elicitation)'; IFS= read -r line; printf '%s\\n' \"$line\" > "
+            + "'\(markerURL.path)'; cat >/dev/null"
         let client = AgentHostClient(
             executableURL: URL(fileURLWithPath: "/bin/sh"),
             arguments: ["-c", script]
@@ -269,7 +288,8 @@ final class AgentHostClientTests: XCTestCase {
     }
 
     func testClientFinishesEventsWhenACPHostExits() async throws {
-        let initialize = #"{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentInfo":{"name":"pi-work-agent-host","version":"test-host"},"_meta":{"capabilities":[]}}}"#
+        let initialize = #"{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentInfo":{"name":"pi-work-agent-host","version":"#
+            + #""test-host"},"_meta":{"capabilities":[]}}}"#
         let script = "read _; printf '%s\\n' '\(initialize)'; sleep 0.05; exit 0"
         let client = AgentHostClient(
             executableURL: URL(fileURLWithPath: "/bin/sh"),

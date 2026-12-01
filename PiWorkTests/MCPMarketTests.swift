@@ -35,7 +35,10 @@ final class MCPMarketTests: XCTestCase {
         let playwright = try XCTUnwrap(items.first { $0.name == "Playwright" })
         XCTAssertEqual(try MCPCommandLine.parse(playwright.draft().commandLine), ["npx", "-y", "@playwright/mcp@0.0.1"])
         let filesystem = try XCTUnwrap(items.first { $0.name == "Filesystem" })
-        XCTAssertEqual(try MCPCommandLine.parse(filesystem.draft().commandLine), ["uvx", "--with", "example-helper==1", "example-filesystem-mcp==1.0.0", "<allowed-directory>"])
+        XCTAssertEqual(
+            try MCPCommandLine.parse(filesystem.draft().commandLine),
+            ["uvx", "--with", "example-helper==1", "example-filesystem-mcp==1.0.0", "<allowed-directory>"]
+        )
         XCTAssertEqual(filesystem.environment["API_KEY"], "")
         XCTAssertFalse(filesystem.setupNotes.isEmpty)
         let cloud = try XCTUnwrap(items.first { $0.name == "Cloud workspace" })
@@ -59,7 +62,12 @@ final class MCPMarketTests: XCTestCase {
         XCTAssertEqual(query["version"], "latest")
         XCTAssertEqual(query["search"], "git hub&version=old")
         XCTAssertEqual(query["cursor"], "cursor/+ with space")
-        XCTAssertNil(URLComponents(url: MCPRegistryClient.requestURL(search: "ab", cursor: nil), resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "search" })
+        XCTAssertNil(
+            URLComponents(
+                url: MCPRegistryClient.requestURL(search: "ab", cursor: nil),
+                resolvingAgainstBaseURL: false
+            )?.queryItems?.first { $0.name == "search" }
+        )
     }
 
     func testArtworkRejectsLocalOrCredentialBearingURLs() {
