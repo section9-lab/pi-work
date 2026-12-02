@@ -2,6 +2,54 @@ import XCTest
 @testable import PiWork
 
 final class PromptRailPresentationTests: XCTestCase {
+    func testIndexKeepsPromptsThatThePageWindowHasNotLoaded() {
+        let index = [
+            AgentHostSessionPromptIndexEntry(id: "p1", text: "Old question", imageCount: 0, position: 12),
+            AgentHostSessionPromptIndexEntry(id: "p2", text: "", imageCount: 2, position: 18),
+            AgentHostSessionPromptIndexEntry(id: "p3", text: "New question", imageCount: 0, position: 30),
+        ]
+        let loaded = [
+            PiChatMessage(id: "p3", role: .user, text: "New question", timestamp: nil, isStreaming: false),
+        ]
+
+        let entries = PromptRailPresentation.entries(index: index, loadedMessages: loaded)
+
+        XCTAssertEqual(entries.map(\.id), ["p1", "p2", "p3"])
+        XCTAssertEqual(entries.map(\.index), [1, 2, 3])
+        XCTAssertEqual(entries[0].text, "Old question")
+        XCTAssertEqual(entries[0].fullText, "Old question")
+        XCTAssertFalse(entries[1].hasText)
+        XCTAssertEqual(entries[1].imageCount, 2)
+        XCTAssertEqual(entries[2].fullText, "New question")
+    }
+
+    func testCurrentMarkerDoesNotFallBackToTheOldestPromptBeforeFramesExist() {
+        let entries = [
+            PromptRailEntry(id: "p1", index: 1, text: "First", fullText: "First", imageCount: 0),
+            PromptRailEntry(id: "p2", index: 2, text: "Second", fullText: "Second", imageCount: 0),
+        ]
+        XCTAssertNil(PromptRailPresentation.currentPromptID(
+            in: entries,
+            frames: [:],
+            readingLine: 88
+        ))
+    }
+
+    func testIndexAppendsAPromptSubmittedAfterTheSnapshot() {
+        let index = [
+            AgentHostSessionPromptIndexEntry(id: "p1", text: "First", imageCount: 0, position: 0),
+        ]
+        let loaded = [
+            PiChatMessage(id: "p1", role: .user, text: "First", timestamp: nil, isStreaming: false),
+            PiChatMessage(id: "p2", role: .user, text: "Second", timestamp: nil, isStreaming: false),
+        ]
+
+        let entries = PromptRailPresentation.entries(index: index, loadedMessages: loaded)
+
+        XCTAssertEqual(entries.map(\.id), ["p1", "p2"])
+        XCTAssertEqual(entries.map(\.index), [1, 2])
+    }
+
     func testEachUserTurnGetsOneMarkIncludingImageOnlyPrompts() {
         let messages = [
             PiChatMessage(id: "u1", role: .user, text: "First question", timestamp: nil, isStreaming: false),

@@ -595,6 +595,103 @@ final class SessionStoreTests: XCTestCase {
         await fixture.store.stop()
     }
 
+    func testPromptRailCacheKeepsHostIndexPromptsOutsideTheLoadedWindow() async throws {
+        let host = FakeAgentHost()
+        let promptIndex = (1...5).map { position in
+            AgentHostSessionPromptIndexEntry(
+                id: "question-\(position)",
+                text: "Question \(position)",
+                imageCount: 0,
+                position: position
+            )
+        }
+        await host.setSnapshot(makeStoreSnapshot(
+            messages: (4...5).map {
+                makeSessionMessage(id: "question-\($0)", text: "Question \($0)")
+            },
+            promptIndex: promptIndex
+        ))
+        let store = SessionStore(service: host)
+        try await store.openSession(makeSummary(), profile: .work, sessionDirectory: nil)
+        let record = try XCTUnwrap(store.records["session-one"])
+        let cache = PromptRailPresentationCache()
+
+        let entries = cache.entries(
+            record: record,
+            fallbackMessages: [],
+            structuralRevision: store.transcriptStructureRevision(sessionID: record.id)
+        )
+
+        XCTAssertEqual(entries.map(\.id), (1...5).map { "question-\($0)" })
+        XCTAssertEqual(entries.map(\.index), [1, 2, 3, 4, 5])
+        XCTAssertEqual(entries.first?.fullText, "Question 1")
+        await store.stop()
+    }
+
+    func testPromptJumpPagesBackUntilTargetPromptIsLoaded() async throws {
+        let host = FakeAgentHost()
+        await host.setSnapshot(makeStoreSnapshot(messages: (41...80).map {
+            makeSessionMessage(id: "history-\($0)", text: "History question \($0)")
+        }, history: AgentHostSessionHistory(
+            revision: "history-revision", nextCursor: "page-one", hasMore: true
+        )))
+        await host.setTranscriptPagesByCursor([
+            "page-one": AgentHostSessionTranscriptPageResult(
+                sessionId: "session-one", messages: (21...40).map {
+                    makeSessionMessage(id: "history-\($0)", text: "History question \($0)")
+                }, revision: "history-revision", nextCursor: "page-two", hasMore: true
+            ),
+            "page-two": AgentHostSessionTranscriptPageResult(
+                sessionId: "session-one", messages: (1...20).map {
+                    makeSessionMessage(id: "history-\($0)", text: "History question \($0)")
+                }, revision: "history-revision", nextCursor: nil, hasMore: false
+            )
+        ])
+        let store = SessionStore(service: host)
+        try await store.openSession(makeSummary(), profile: .work, sessionDirectory: nil)
+        let initialRecord = try XCTUnwrap(store.records["session-one"])
+        let cache = TranscriptPresentationCache()
+        var navigation = TranscriptWindowNavigation()
+        let windowBefore = cache.project(
+            record: initialRecord,
+            structuralRevision: store.transcriptStructureRevision(sessionID: initialRecord.id),
+            navigation: navigation,
+            limit: TranscriptWindow.batchSize
+        )
+        XCTAssertFalse(windowBefore.sourceIDs.contains("history-1"))
+
+        let found = try await store.loadEarlierMessages(
+            sessionId: "session-one",
+            untilMessageID: "history-1"
+        )
+
+        XCTAssertTrue(found)
+        let requests = await host.transcriptPageCount
+        XCTAssertEqual(requests, 2)
+        let record = try XCTUnwrap(store.records["session-one"])
+        XCTAssertEqual(record.messages.count, 80)
+        XCTAssertEqual(record.messages.first?.id, "history-1")
+        XCTAssertEqual(record.hasEarlierMessages, false)
+
+        var loadedNavigation = TranscriptWindowNavigation()
+        let loadedWindow = cache.project(
+            record: record,
+            structuralRevision: store.transcriptStructureRevision(sessionID: record.id),
+            navigation: loadedNavigation,
+            limit: TranscriptWindow.batchSize
+        )
+        loadedNavigation.jump(to: "history-1", in: loadedWindow.sourceIDs)
+        let windowAfter = cache.project(
+            record: record,
+            structuralRevision: store.transcriptStructureRevision(sessionID: record.id),
+            navigation: loadedNavigation,
+            limit: TranscriptWindow.batchSize
+        )
+        XCTAssertTrue(windowAfter.sourceIDs.contains("history-1"))
+        XCTAssertEqual(windowAfter.messages.first?.id, "history-1")
+        await store.stop()
+    }
+
     func testMouseWheelLoadsTwoRemoteHistoryPagesWithoutLeavingConversation() async throws {
         let host = FakeAgentHost()
         await host.setSnapshot(makeStoreSnapshot(messages: (81...120).map {
@@ -2734,6 +2831,7 @@ private func makeStoreSnapshot(
     accessMode: AgentHostAccessMode = .none,
     pendingApprovals: [AgentHostApprovalRequest] = [],
     messages: [AgentHostSessionMessage] = [],
+    promptIndex: [AgentHostSessionPromptIndexEntry]? = nil,
     history: AgentHostSessionHistory? = nil
 ) -> AgentHostSessionSnapshotResult {
     AgentHostSessionSnapshotResult(
@@ -2744,6 +2842,7 @@ private func makeStoreSnapshot(
             title: "New Session"
         ),
         messages: messages,
+        promptIndex: promptIndex,
         history: history,
         state: .idle,
         sequence: sequence,

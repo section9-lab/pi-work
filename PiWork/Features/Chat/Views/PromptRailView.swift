@@ -29,9 +29,12 @@ struct PromptRailView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
+                    let originIndex = entries.firstIndex {
+                        $0.id == previewID || $0.id == currentID
+                    } ?? 0
                     ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                        mark(entry, index: index)
+                        mark(entry, index: index, originIndex: originIndex)
                     }
                 }
                 .padding(.vertical, PromptRailLayout.blockInset)
@@ -69,12 +72,11 @@ struct PromptRailView: View {
         }
     }
 
-    private func mark(_ entry: PromptRailEntry, index: Int) -> some View {
+    private func mark(_ entry: PromptRailEntry, index: Int, originIndex: Int) -> some View {
         let isCurrent = entry.id == currentID
         let isPointed = entry.id == previewID
         let width = PromptRailLayout.markWidth(isExpanded: expanded, isHovered: isPointed)
-        let origin = entries.firstIndex { $0.id == previewID || $0.id == currentID } ?? 0
-        let delay = Double(min(abs(index - origin), 8)) * 0.015
+        let delay = Double(min(abs(index - originIndex), 8)) * 0.015
 
         return Button {
             onSelect(entry)

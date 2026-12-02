@@ -40,6 +40,7 @@ import {
   type SessionModelOption,
   type SessionModelOptions,
   type SessionModelOptionSelection,
+  type SessionPromptIndexEntry,
   type SessionExtensionWidget,
   type SessionSlashCommand,
   type SessionThinkingLevel,
@@ -93,6 +94,7 @@ const minimumLongContextWindow = 1_000_000;
 const gitBranchEntryType = "pi-work.git-branch";
 const builtInPiToolNames = ["read", "bash", "edit", "write", "grep", "find", "ls"];
 const snapshotToolOutputPreviewBytes = 16 * 1024;
+const promptIndexTextLimit = 8_000;
 
 /** Display order of the context breakdown; the largest slice also absorbs rounding. */
 const contextSegmentOrder: SessionContextSegmentId[] = [
@@ -442,6 +444,7 @@ export function previewSessionSnapshot(
   return {
     session: descriptorFor(sessionManager, transcript),
     messages,
+    promptIndex: promptIndexForTranscript(sessionId, transcript),
     history: {
       revision,
       nextCursor: messageStartIndex > 0
@@ -545,6 +548,7 @@ export class PiSessionHandle implements SessionHandle {
     return {
       session: this.descriptor(transcript),
       messages,
+      promptIndex: promptIndexForTranscript(this.sessionId, transcript),
       ...(options.messageLimit === undefined ? {} : {
         history: {
           revision: this.transcriptRevision,
@@ -1121,6 +1125,59 @@ export class PiSessionHandle implements SessionHandle {
       ...refreshedExtensionToolNames.filter((name) => !inactive.has(name)),
     ]);
   }
+}
+
+export function promptIndexForTranscript(
+  sessionId: string,
+  transcript: ReadonlyArray<AgentSession["messages"][number]>,
+): SessionPromptIndexEntry[] {
+  const entries: SessionPromptIndexEntry[] = [];
+  transcript.forEach((message, index) => {
+    if (message.role !== "user") return;
+    const metadata = message as typeof message & { piWorkEntryId?: string };
+    const timestampValue = Number.isFinite(message.timestamp) ? message.timestamp : 0;
+    const id = metadata.piWorkEntryId ?? `${sessionId}:${timestampValue}:${index}`;
+    const text = userPromptText(message.content);
+    const imageCount = userPromptImageCount(message.content);
+    if (text.length === 0 && imageCount === 0) return;
+    entries.push({
+      id,
+      text: truncatePromptIndexText(text),
+      imageCount,
+      position: index,
+    });
+  });
+  return entries;
+}
+
+function userPromptText(content: unknown): string {
+  const items: unknown[] = typeof content === "string"
+    ? [{ type: "text", text: content }]
+    : Array.isArray(content) ? content : [];
+  const texts: string[] = [];
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    if (record.type !== "text" || typeof record.text !== "string") continue;
+    const invocation = extractInjectedSkillBlocks(record.text);
+    const visible = invocation ? invocation.text : record.text;
+    if (visible.trim().length > 0) texts.push(visible);
+  }
+  return texts.join("\n").trim();
+}
+
+function userPromptImageCount(content: unknown): number {
+  if (!Array.isArray(content)) return 0;
+  return content.filter((item) => {
+    if (!item || typeof item !== "object") return false;
+    const record = item as Record<string, unknown>;
+    return record.type === "image" && typeof record.mimeType === "string";
+  }).length;
+}
+
+function truncatePromptIndexText(text: string): string {
+  if (text.length <= promptIndexTextLimit) return text;
+  return `${[...text].slice(0, promptIndexTextLimit).join("")}…`;
 }
 
 export function normalizeAgentMessages(

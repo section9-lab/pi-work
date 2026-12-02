@@ -146,6 +146,8 @@ struct SessionRecord: Equatable, Identifiable {
     var messages: [AgentHostSessionMessage]
     var tools: [SessionToolRecord]
     var transcript: [SessionTranscriptMessage]
+    /// Stable, render-independent list of every user prompt on the active branch.
+    var promptIndex: [AgentHostSessionPromptIndexEntry]
     var historyCursor: String?
     var historyRevision: String?
     var hasEarlierMessages: Bool
@@ -458,6 +460,7 @@ struct SessionStoreReducer {
             messages: snapshot.messages,
             tools: tools,
             transcript: transcript,
+            promptIndex: snapshot.promptIndex ?? [],
             historyCursor: snapshot.history?.nextCursor,
             historyRevision: snapshot.history?.revision,
             hasEarlierMessages: snapshot.history?.hasMore == true,
@@ -504,6 +507,7 @@ struct SessionStoreReducer {
             messages: [],
             tools: [],
             transcript: [],
+            promptIndex: [],
             historyCursor: nil,
             historyRevision: nil,
             hasEarlierMessages: false,
@@ -2345,6 +2349,30 @@ final class SessionStore: ObservableObject {
         }
         touchSession(sessionId)
         select(sessionId, profile: profile, cwd: cwd)
+    }
+
+    /// Pages backward until `messageID` is part of the loaded transcript, or
+    /// the start is reached. The prompt rail uses this before jumping to a
+    /// prompt the bounded window has not loaded yet.
+    func loadEarlierMessages(
+        sessionId: String,
+        untilMessageID messageID: String,
+        maximumPages: Int = 64
+    ) async throws -> Bool {
+        for _ in 0..<maximumPages {
+            try Task.checkCancellation()
+            if reducer.records[sessionId]?.messages.contains(where: { $0.id == messageID }) == true {
+                return true
+            }
+            guard let record = reducer.records[sessionId], record.hasEarlierMessages else {
+                return false
+            }
+            let loaded = try await loadEarlierMessages(sessionId: sessionId)
+            if loaded == 0 {
+                return reducer.records[sessionId]?.messages.contains(where: { $0.id == messageID }) == true
+            }
+        }
+        return reducer.records[sessionId]?.messages.contains(where: { $0.id == messageID }) == true
     }
 
     func loadEarlierMessages(sessionId: String) async throws -> Int {

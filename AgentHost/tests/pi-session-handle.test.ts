@@ -13,6 +13,7 @@ import {
   normalizeAgentMessages,
   normalizeAgentSessionEvent,
   previewSessionSnapshot,
+  promptIndexForTranscript,
 } from "../src/pi-session-handle.ts";
 import { AccessController } from "../src/access-policy.ts";
 import {
@@ -338,6 +339,67 @@ describe("previewSessionSnapshot", () => {
     expect(snapshot.history?.hasMore).toBe(true);
     expect(snapshot.model).toBeNull();
     expect(snapshot.accessMode).toBe("full");
+    expect(snapshot.promptIndex?.map((entry) => entry.text)).toEqual([
+      "first",
+      "second",
+      "third",
+    ]);
+    expect(snapshot.promptIndex?.slice(-2).map((entry) => entry.id))
+      .toEqual(snapshot.messages.map((message) => message.id));
+  });
+
+  test("indexes every active-branch prompt, including text that only exists in a skill or image", () => {
+    const transcript = [
+      {
+        role: "user",
+        content: "First question",
+        timestamp: 1,
+        piWorkEntryId: "entry-one",
+      },
+      {
+        role: "assistant",
+        content: "Reply",
+        timestamp: 2,
+        piWorkEntryId: "entry-two",
+      },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: '<skill name="review">hidden instructions</skill>Review this' },
+          { type: "image", mimeType: "image/png", data: "aGVsbG8=" },
+        ],
+        timestamp: 3,
+        piWorkEntryId: "entry-three",
+      },
+      {
+        role: "user",
+        content: [{ type: "image", mimeType: "image/png", data: "aGVsbG8=" }],
+        timestamp: 4,
+        piWorkEntryId: "entry-four",
+      },
+    ];
+    const index = promptIndexForTranscript("session-one", transcript as never[]);
+
+    expect(index).toEqual([
+      {
+        id: "entry-one",
+        text: "First question",
+        imageCount: 0,
+        position: 0,
+      },
+      {
+        id: "entry-three",
+        text: "Review this",
+        imageCount: 1,
+        position: 2,
+      },
+      {
+        id: "entry-four",
+        text: "",
+        imageCount: 1,
+        position: 3,
+      },
+    ]);
   });
 });
 
@@ -757,6 +819,11 @@ describe("PiSessionHandle", () => {
     expect(finalPage.messages[0]?.content).toEqual([{ type: "text", text: "Message 0" }]);
     expect(finalPage.hasMore).toBe(false);
     expect(finalPage.nextCursor).toBeNull();
+
+    const indexIds = new Set(snapshot.promptIndex?.map((entry) => entry.id));
+    expect(snapshot.promptIndex).toHaveLength(85);
+    expect(previous.messages.every((message) => indexIds.has(message.id))).toBe(true);
+    expect(finalPage.messages.every((message) => indexIds.has(message.id))).toBe(true);
   });
 
   test("keeps a tool call and its results in the same transcript page", () => {
@@ -886,6 +953,12 @@ describe("PiSessionHandle", () => {
         role: "user",
         content: [{ type: "text", text: "Resume this work" }],
         timestamp: "2026-08-09T00:00:00.000Z",
+      }],
+      promptIndex: [{
+        id: manager.getBranch().find((entry) => entry.type === "message")!.id,
+        text: "Resume this work",
+        imageCount: 0,
+        position: 0,
       }],
       model: {
         provider: "openai",

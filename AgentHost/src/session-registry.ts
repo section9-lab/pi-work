@@ -220,6 +220,7 @@ export type SessionHandleSnapshot = {
     title: string;
   };
   messages: SessionMessage[];
+  promptIndex?: SessionPromptIndexEntry[];
   history?: {
     revision: string;
     nextCursor: string | null;
@@ -239,6 +240,16 @@ export type SessionHandleSnapshot = {
   extensionWidgets?: Record<string, SessionExtensionWidget>;
   queuedInputs?: QueuedInput[];
   compaction?: SessionCompaction;
+};
+
+export type SessionPromptIndexEntry = {
+  /** Stable message id, the same id the normalized transcript page carries. */
+  id: string;
+  /** User-visible prompt text; attachment-only prompts may be empty. */
+  text: string;
+  imageCount: number;
+  /** Absolute position in the raw active-branch transcript. */
+  position: number;
 };
 
 export type SessionTranscriptPage = {

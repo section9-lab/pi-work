@@ -95,6 +95,9 @@ struct ChatView: View {
     @State private var currentPromptID: String?
     @State private var highlightedPromptID: String?
     @State private var promptHighlightTask: Task<Void, Never>?
+    @State private var promptJumpTask: Task<Void, Never>?
+    @State private var promptJumpID: UUID?
+    @State private var isPromptJumping = false
 
     private struct PendingSessionScrollRestore: Equatable {
         let sessionID: String
@@ -319,6 +322,10 @@ struct ChatView: View {
             transcriptScrollTask?.cancel()
             transcriptScrollTask = nil
             transcriptScrollTaskID = nil
+            promptJumpTask?.cancel()
+            promptJumpTask = nil
+            promptJumpID = nil
+            isPromptJumping = false
             historyAnchorRestoreTask?.cancel()
             historyAnchorRestoreTask = nil
             historyAnchorRestoreID = nil
@@ -397,6 +404,10 @@ struct ChatView: View {
             transcriptScrollTask?.cancel()
             transcriptScrollTask = nil
             transcriptScrollTaskID = nil
+            promptJumpTask?.cancel()
+            promptJumpTask = nil
+            promptJumpID = nil
+            isPromptJumping = false
             historyAnchorRestoreTask?.cancel()
             historyAnchorRestoreTask = nil
             historyAnchorRestoreID = nil
@@ -676,11 +687,31 @@ struct ChatView: View {
                                 available: viewport.size.height - 40
                             )
                         ) { entry in
-                            jump(to: entry, using: proxy)
+                            selectPrompt(entry, using: proxy)
                         }
                         .id(sessionPresentationID)
                         .padding(.trailing, PromptRailLayout.edgeInset)
                         .transition(.opacity)
+                    }
+                }
+                .overlay(alignment: .top) {
+                    if isPromptJumping {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(L10n.string("chat.history.loading"))
+                        }
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(.regularMaterial, in: Capsule())
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
+                        )
+                        .padding(.top, 8)
+                        .transition(.opacity)
+                        .accessibilityIdentifier("prompt-jump-loader")
                     }
                 }
                 .onPreferenceChange(TranscriptBottomPreferenceKey.self) { bottomY in
@@ -720,7 +751,7 @@ struct ChatView: View {
                     transcriptViewport.partFrames = frames
                 }
                 .onPreferenceChange(PromptRowFramesPreferenceKey.self) { frames in
-                    guard !isSessionTransitioning else { return }
+                    guard !isSessionTransitioning, !isPromptJumping else { return }
                     let next = PromptRailPresentation.currentPromptID(
                         in: prompts,
                         frames: frames,
@@ -897,15 +928,26 @@ struct ChatView: View {
 
     /// Scrolling to an anchor alone leaves the reader wondering whether the jump
     /// worked, so the target turn flashes once and then gets out of the way.
+    private func selectPrompt(_ entry: PromptRailEntry, using proxy: ScrollViewProxy) {
+        promptJumpTask?.cancel()
+        promptJumpTask = nil
+        promptJumpID = nil
+        jump(to: entry, using: proxy)
+    }
+
     private func jump(to entry: PromptRailEntry, using proxy: ScrollViewProxy) {
         transcriptScrollTask?.cancel()
         transcriptScrollTask = nil
         transcriptScrollTaskID = nil
         isFollowingTranscriptTail = false
         isTranscriptAutoFollowPaused = true
-        isAdjustingTranscriptScroll = true
         let window = messagePresentation
         transcriptNavigation.pin(in: window.sourceIDs)
+        if !window.sourceIDs.contains(entry.id) {
+            loadPromptAndJump(entry, using: proxy)
+            return
+        }
+        isAdjustingTranscriptScroll = true
         if !window.messages.contains(where: { $0.id == entry.id }), window.sourceIDs.contains(entry.id) {
             transcriptNavigation.jump(to: entry.id, in: window.sourceIDs)
             transcriptMessageLimit = transcriptNavigation.count
@@ -929,6 +971,49 @@ struct ChatView: View {
         }
         DispatchQueue.main.async {
             isAdjustingTranscriptScroll = false
+        }
+    }
+
+    private func loadPromptAndJump(_ entry: PromptRailEntry, using proxy: ScrollViewProxy) {
+        guard let sessionID = activeSessionId else {
+            isAdjustingTranscriptScroll = false
+            return
+        }
+        let taskID = UUID()
+        promptJumpID = taskID
+        isPromptJumping = true
+        currentPromptID = entry.id
+        promptJumpTask = Task { @MainActor in
+            defer {
+                if promptJumpID == taskID {
+                    promptJumpID = nil
+                    promptJumpTask = nil
+                    isPromptJumping = false
+                }
+            }
+            do {
+                let found = try await sessionStore.loadEarlierMessages(
+                    sessionId: sessionID,
+                    untilMessageID: entry.id
+                )
+                guard !Task.isCancelled, activeSessionId == sessionID else { return }
+                guard found else {
+                    isAdjustingTranscriptScroll = false
+                    actionFailure = AgentErrorPresentation(SessionStoreError.historyChanged(sessionID))
+                    return
+                }
+                // Let the store publication reach the window projection before
+                // placing the target at the top.
+                try? await Task.sleep(nanoseconds: 16_000_000)
+                guard !Task.isCancelled, activeSessionId == sessionID else { return }
+                jump(to: entry, using: proxy)
+            } catch is CancellationError {
+                isAdjustingTranscriptScroll = false
+            } catch {
+                guard activeSessionId == sessionID else { return }
+                isAdjustingTranscriptScroll = false
+                actionFailure = AgentErrorPresentation(error)
+            }
         }
     }
 
@@ -2066,6 +2151,9 @@ final class PromptRailPresentationCache: ObservableObject {
         let structuralRevision: UInt64
         let firstID: String?
         let lastID: String?
+        let promptCount: Int
+        let firstPromptID: String?
+        let lastPromptID: String?
     }
 
     private var key: Key?
@@ -2077,22 +2165,31 @@ final class PromptRailPresentationCache: ObservableObject {
         structuralRevision: UInt64
     ) -> [PromptRailEntry] {
         let sourceMessages: [PiChatMessage]
+        let promptIndex: [AgentHostSessionPromptIndexEntry]
         if let record {
             sourceMessages = record.transcript
                 .filter { $0.role == .user }
                 .map { PiChatMessage(message: $0, isStreaming: false) }
+            promptIndex = record.promptIndex
         } else {
             sourceMessages = fallbackMessages
+            promptIndex = []
         }
         let nextKey = Key(
             sessionID: record?.id,
             count: sourceMessages.count,
             structuralRevision: structuralRevision,
             firstID: sourceMessages.first?.id,
-            lastID: sourceMessages.last?.id
+            lastID: sourceMessages.last?.id,
+            promptCount: promptIndex.count,
+            firstPromptID: promptIndex.first?.id,
+            lastPromptID: promptIndex.last?.id
         )
         if nextKey == key { return cached }
-        let entries = PromptRailPresentation.entries(from: sourceMessages)
+        let entries = PromptRailPresentation.entries(
+            index: promptIndex,
+            loadedMessages: sourceMessages
+        )
         key = nextKey
         cached = entries
         return entries

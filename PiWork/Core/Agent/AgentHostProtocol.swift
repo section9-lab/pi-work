@@ -3219,9 +3219,17 @@ struct AgentHostSessionTranscriptPageResult: Decodable, Equatable {
     let hasMore: Bool
 }
 
+struct AgentHostSessionPromptIndexEntry: Decodable, Equatable {
+    let id: String
+    let text: String
+    let imageCount: Int
+    let position: Int
+}
+
 struct AgentHostSessionSnapshotResult: Decodable, Equatable {
     let session: AgentHostSessionDescriptor
     let messages: [AgentHostSessionMessage]
+    let promptIndex: [AgentHostSessionPromptIndexEntry]?
     let history: AgentHostSessionHistory?
     let state: AgentHostSessionRunState
     let sequence: Int
@@ -3244,6 +3252,7 @@ struct AgentHostSessionSnapshotResult: Decodable, Equatable {
     init(
         session: AgentHostSessionDescriptor,
         messages: [AgentHostSessionMessage],
+        promptIndex: [AgentHostSessionPromptIndexEntry]? = nil,
         history: AgentHostSessionHistory? = nil,
         state: AgentHostSessionRunState,
         sequence: Int,
@@ -3268,6 +3277,7 @@ struct AgentHostSessionSnapshotResult: Decodable, Equatable {
         self.queuedInputs = queuedInputs
         self.session = session
         self.messages = messages
+        self.promptIndex = promptIndex
         self.history = history
         self.state = state
         self.sequence = sequence

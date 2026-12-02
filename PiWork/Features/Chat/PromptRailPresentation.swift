@@ -43,8 +43,60 @@ enum PromptRailPresentation {
         return result
     }
 
+    /// The rail's membership is the host's complete prompt index, not the
+    /// current page window. Loaded rows refine the text and image count; a
+    /// prompt the index knows but the window has not loaded still keeps its
+    /// mark, ordinal and preview.
+    static func entries(
+        index: [AgentHostSessionPromptIndexEntry],
+        loadedMessages: [PiChatMessage]
+    ) -> [PromptRailEntry] {
+        let loaded = entries(from: loadedMessages)
+        guard !index.isEmpty else { return loaded }
+        var remaining = Dictionary(
+            loaded.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var merged: [PromptRailEntry] = []
+        for item in index {
+            if let local = remaining.removeValue(forKey: item.id) {
+                merged.append(local)
+                continue
+            }
+            let fullText = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !fullText.isEmpty || item.imageCount > 0 else { continue }
+            merged.append(
+                PromptRailEntry(
+                    id: item.id,
+                    index: 0,
+                    text: previewText(for: fullText),
+                    fullText: fullText,
+                    imageCount: item.imageCount
+                )
+            )
+        }
+        // A locally submitted prompt can be newer than the index snapshot.
+        for entry in loaded where remaining[entry.id] != nil {
+            merged.append(entry)
+            remaining.removeValue(forKey: entry.id)
+        }
+        return merged.enumerated().map { offset, entry in
+            PromptRailEntry(
+                id: entry.id,
+                index: offset + 1,
+                text: entry.text,
+                fullText: entry.fullText,
+                imageCount: entry.imageCount
+            )
+        }
+    }
+
     static func previewText(for message: PiChatMessage) -> String {
-        let collapsed = message.copyableText
+        previewText(for: message.copyableText)
+    }
+
+    static func previewText(for text: String) -> String {
+        let collapsed = text
             .split(whereSeparator: { $0.isWhitespace })
             .joined(separator: " ")
         guard collapsed.count > previewLimit else { return collapsed }
@@ -71,7 +123,7 @@ enum PromptRailPresentation {
             break
         }
         if let current { return current }
-        return entries.first { frames[$0.id] != nil }?.id ?? entries.first?.id
+        return entries.first { frames[$0.id] != nil }?.id
     }
 }
 
