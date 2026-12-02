@@ -1,5 +1,26 @@
 import Foundation
 
+/**
+ * Throttles anchor capture independently of the write dedupe below. Scrolling
+ * changes the anchor by more than the 0.5 pt write tolerance on every frame,
+ * so the store's own guard cannot prevent an O(rows) capture per
+ * bounds notification.
+ */
+@MainActor
+final class TranscriptScrollSnapshotThrottle {
+    static let minimumInterval: TimeInterval = 0.15
+    private var lastSample: Date?
+
+    func shouldSample(now: Date = Date()) -> Bool {
+        if let lastSample,
+           now.timeIntervalSince(lastSample) < Self.minimumInterval {
+            return false
+        }
+        lastSample = now
+        return true
+    }
+}
+
 /// A reading position for one session. The message ID is the anchor; the
 /// offset is that message's top relative to the viewport. A raw scroll offset
 /// is not stable across paged history, but this pair is.

@@ -1,3 +1,4 @@
+import CoreGraphics
 import MermaidLayout
 import MermaidRender
 import XCTest
@@ -56,6 +57,41 @@ final class MermaidRenderingTests: XCTestCase {
             XCTAssertGreaterThan(image.size.height, 10)
             XCTAssertFalse(MermaidRenderer.altText(source: source)?.isEmpty ?? true)
         }
+    }
+
+    /// `image.size > 10` also passes for a fully transparent render, which is
+    /// exactly the "block has height but no visible content" failure users see
+    /// in the transcript. Count real ink pixels instead.
+    func testRendererPaintsVisibleInkPixels() throws {
+        try requireSonoma()
+        let image = try XCTUnwrap(
+            MermaidRenderer.image(source: flowchart, theme: .init(prefersDark: false))
+        )
+        let cgImage = try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let width = cgImage.width
+        let height = cgImage.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let opaqueCount: Int = try pixels.withUnsafeMutableBytes { raw in
+            let context = try XCTUnwrap(CGContext(
+                data: raw.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return stride(from: 3, to: raw.count, by: 4).reduce(0) { count, index in
+                count + (raw[index] > 8 ? 1 : 0)
+            }
+        }
+        let inkRatio = Double(opaqueCount) / Double(width * height)
+        XCTAssertGreaterThan(
+            inkRatio,
+            0.005,
+            "A diagram that reserves layout but paints no ink is a blank field (\\(inkRatio))"
+        )
     }
 
     @available(macOS 14, *)

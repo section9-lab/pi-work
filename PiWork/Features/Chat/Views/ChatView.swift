@@ -71,6 +71,7 @@ struct ChatView: View {
     @State private var transcriptMessageLimit = TranscriptWindow.batchSize
     @State private var transcriptNavigation = TranscriptWindowNavigation()
     @State private var transcriptViewport = TranscriptViewport()
+    @State private var scrollSnapshotThrottle = TranscriptScrollSnapshotThrottle()
     @State private var historyLoadID: UUID?
     @State private var historyPrefetchTask: Task<Void, Never>?
     @State private var historyPrefetchID: UUID?
@@ -1326,6 +1327,7 @@ struct ChatView: View {
         isNearBottom: Bool? = nil,
         now: Date = Date()
     ) {
+        guard scrollSnapshotThrottle.shouldSample(now: now) else { return }
         guard let sessionID = presentedSessionID,
               sessionID == activeSessionId,
               !isSessionTransitioning,
@@ -5046,10 +5048,27 @@ private struct ChatMessageRow: View, Equatable {
             }
         case .thinking(let thinking):
             AssistantThinkingView(thinking: thinking)
-        case .image(_, let mimeType):
-            Label(L10n.format("chat.image_attachment", mimeType), systemImage: "photo")
-                .font(.system(size: 12))
-                .foregroundStyle(Color.secondary)
+        case .image(let id, let mimeType, let data):
+            if let data,
+               let preview = MessageImageThumbnailCache.image(
+                   for: PiChatImageAttachment(id: id, mimeType: mimeType, data: data),
+                   maxPixelSize: 1040
+               ) {
+                Image(nsImage: preview)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 520, maxHeight: 360, alignment: .leading)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
+                    )
+                    .accessibilityLabel(L10n.format("chat.image_attachment", mimeType))
+            } else {
+                Label(L10n.format("chat.image_attachment", mimeType), systemImage: "photo")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.secondary)
+            }
         case .tools(let group):
             AssistantToolGroupView(
                 group: group,

@@ -101,4 +101,15 @@ final class TranscriptScrollSnapshotTests: XCTestCase {
         let snapshot = store.snapshot(for: "session-a", now: base)
         XCTAssertEqual(snapshot?.savedAt, base)
     }
+
+    func testAnchorSamplingIsThrottledButAcceptsTheNextWindow() {
+        let throttle = TranscriptScrollSnapshotThrottle()
+        XCTAssertTrue(throttle.shouldSample(now: base))
+        XCTAssertFalse(throttle.shouldSample(now: base.addingTimeInterval(0.05)))
+        XCTAssertTrue(
+            throttle.shouldSample(
+                now: base.addingTimeInterval(TranscriptScrollSnapshotThrottle.minimumInterval + 0.01)
+            )
+        )
+    }
 }

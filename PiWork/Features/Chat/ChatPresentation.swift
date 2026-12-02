@@ -435,12 +435,12 @@ enum SessionPresentationBatch {
 enum AssistantTranscriptBlock: Equatable, Identifiable {
     case text(id: String, text: String)
     case thinking(SessionThinkingRecord)
-    case image(id: String, mimeType: String)
+    case image(id: String, mimeType: String, data: Data?)
     case tools(AssistantToolGroup)
 
     var id: String {
         switch self {
-        case .text(let id, _), .image(let id, _):
+        case .text(let id, _), .image(let id, _, _):
             return id
         case .thinking(let thinking):
             return thinking.id
@@ -585,9 +585,9 @@ enum AssistantTranscriptPresentation {
                 } else {
                     blocks.append(.text(id: id, text: text))
                 }
-            case .image(let id, let mimeType, _):
+            case .image(let id, let mimeType, let data):
                 appendTools()
-                blocks.append(.image(id: id, mimeType: mimeType))
+                blocks.append(.image(id: id, mimeType: mimeType, data: data))
             }
         }
 

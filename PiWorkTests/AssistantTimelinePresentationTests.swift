@@ -341,6 +341,17 @@ final class AssistantTimelinePresentationTests: XCTestCase {
         ])
     }
 
+    func testAssistantImagePartKeepsItsPayloadForRendering() {
+        let data = Data([0x89, 0x50, 0x4E, 0x47])
+        let blocks = AssistantTranscriptPresentation.blocks(from: [
+            .image(id: "image", mimeType: "image/png", data: data)
+        ])
+
+        XCTAssertEqual(blocks, [
+            .image(id: "image", mimeType: "image/png", data: data)
+        ])
+    }
+
     func testUnclosedTaggedThinkingTextRemainsAStreamingThinkingBlock() {
         let blocks = AssistantTranscriptPresentation.blocks(from: [
             .text(id: "legacy", text: "<think>Inspecting sources")

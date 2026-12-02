@@ -1,6 +1,38 @@
 import MermaidRender
 import SwiftUI
 
+/// The transcript must not rasterize a diagram inside a SwiftUI body: a cold
+/// render costs 10–25 ms and lands on the main thread between scroll frames.
+/// Images are cached here (and in MermaidRender's own cache) so a remount is a
+/// synchronous hit while a first render happens off the scroll path.
+@MainActor
+private enum MermaidDiagramImageCache {
+    private final class Entry {
+        let image: NSImage
+        init(_ image: NSImage) { self.image = image }
+    }
+
+    private static let cache: NSCache<NSString, Entry> = {
+        let cache = NSCache<NSString, Entry>()
+        cache.countLimit = 64
+        cache.totalCostLimit = 64 * 1024 * 1024
+        return cache
+    }()
+
+    static func key(source: String, prefersDark: Bool) -> NSString {
+        "\(prefersDark ? "dark" : "light")#\(source)" as NSString
+    }
+
+    static func image(for key: NSString) -> NSImage? {
+        cache.object(forKey: key)?.image
+    }
+
+    static func store(_ image: NSImage, for key: NSString) {
+        let pixels = Int(image.size.width * image.size.height * 4)
+        cache.setObject(Entry(image), forKey: key, cost: max(1, pixels))
+    }
+}
+
 /// Native Mermaid rendering for macOS 14+.
 ///
 /// Instances are only created by `MermaidDiagramFactory`, which owns the OS
@@ -15,12 +47,13 @@ struct MermaidDiagramBlock: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var isExpanded = false
     @State private var isHovered = false
+    @State private var renderedImage: NSImage?
 
     var body: some View {
         Button {
             isExpanded = true
         } label: {
-            MermaidView(source, theme: theme)
+            diagramContent
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .topTrailing) { expandBadge }
         }
@@ -31,10 +64,59 @@ struct MermaidDiagramBlock: View {
         .accessibilityLabel(Text(accessibilityDescription))
         .accessibilityHint(Text(L10n.string("chat.mermaid.expand")))
         .sheet(isPresented: $isExpanded) { expandedDiagram }
+        .task(id: renderKey) { await renderIfNeeded() }
     }
 
     private var theme: DiagramTheme {
         DiagramTheme(prefersDark: colorScheme == .dark)
+    }
+
+    private var renderKey: String {
+        "\(colorScheme == .dark ? "dark" : "light")"
+    }
+
+    private var cacheKey: NSString {
+        MermaidDiagramImageCache.key(source: source, prefersDark: colorScheme == .dark)
+    }
+
+    @ViewBuilder
+    private var diagramContent: some View {
+        if let renderedImage {
+            Image(nsImage: renderedImage)
+                .resizable()
+                .scaledToFit()
+                .frame(
+                    maxWidth: renderedImage.size.width,
+                    maxHeight: renderedImage.size.height
+                )
+                .accessibilityLabel(Text(accessibilityDescription))
+        } else {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(0.045))
+                .frame(height: placeholderHeight)
+                .overlay {
+                    ProgressView().controlSize(.small)
+                }
+                .accessibilityLabel(Text(accessibilityDescription))
+        }
+    }
+
+    /// Reserves roughly the height the diagram will occupy, so the transcript
+    /// does not collapse to a spinner-sized row while the first render runs.
+    private var placeholderHeight: CGFloat {
+        let lines = source.split(separator: "\n", omittingEmptySubsequences: false).count
+        return min(640, max(96, CGFloat(lines) * 34))
+    }
+
+    private func renderIfNeeded() async {
+        if let cached = MermaidDiagramImageCache.image(for: cacheKey) {
+            renderedImage = cached
+            return
+        }
+        let image = await MermaidRenderer.renderImage(source: source, theme: theme)
+        guard !Task.isCancelled, let image else { return }
+        MermaidDiagramImageCache.store(image, for: cacheKey)
+        renderedImage = image
     }
 
     private var accessibilityDescription: String {

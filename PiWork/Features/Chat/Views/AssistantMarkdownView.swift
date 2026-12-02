@@ -124,10 +124,24 @@ struct AssistantMarkdownView: View {
                 AssistantMarkdownBlocksView(
                     segments: presentation.segments,
                     mode: AssistantMarkdownRendering.blockMode,
-                    resetToken: presentation.resetToken
+                    resetToken: presentation.resetToken,
+                    isStreaming: isStreaming
                 )
             } else {
                 Markdown(presentation.content)
+            }
+        }
+        .background {
+            // A streaming row that scrolled out of the parse gate has no
+            // event to resume on: tokens may stop while it is offscreen, and
+            // scroll itself does not invalidate its SwiftUI body. Watching the
+            // enclosing scroll view lets it flush pending text when it returns
+            // to the viewport without writing state on every scroll tick.
+            if isStreaming, usesSource {
+                AssistantMarkdownVisibilityObserver {
+                    presentation.resumeIfVisible()
+                }
+                .allowsHitTesting(false)
             }
         }
         .onAppear(perform: synchronize)
@@ -190,27 +204,44 @@ struct AssistantMarkdownBlocksView: View {
     /// Changes whenever segment ids are reused (shrink, completion collapse,
     /// retry). Cached placeholder heights must not survive that.
     let resetToken: Int
+    /// The active tail must stay mounted while text is still growing: its height
+    /// changes on every revision, and a stale placeholder would move the
+    /// transcript anchor even when the tail is below the viewport.
+    var isStreaming = false
 
     /// Blocks kept mounted at the end of a reply. The tail is always included.
     static let mountedBlockWindow = 6
 
     @State private var measuredHeights: [Int: CGFloat] = [:]
     @State private var measuredWidth: CGFloat = 0
+    /// Visible block range in document coordinates, maintained by an AppKit
+    /// observer. Only writes when the set of intersecting blocks changes, so
+    /// scrolling does not invalidate this view on every bounds notification.
+    @State private var visibleBlockRange: Range<Int>?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.transcriptFollowsTail) private var followsTail
 
     var body: some View {
         if mode == .lazyStack {
-            LazyVStack(alignment: .leading, spacing: 0) { rows(window: Int.max) }
+            LazyVStack(alignment: .leading, spacing: 0) { rows(policy: .all) }
         } else {
-            VStack(alignment: .leading, spacing: 0) { rows(window: liveWindow) }
+            VStack(alignment: .leading, spacing: 0) { rows(policy: mountPolicy) }
                 .background(widthProbe)
+                .background {
+                    if cullingEnabled {
+                        AssistantMarkdownViewportObserver(layout: blockLayout) { range in
+                            guard visibleBlockRange != range else { return }
+                            visibleBlockRange = range
+                        }
+                    }
+                }
                 .onPreferenceChange(AssistantMarkdownWidthKey.self) { width in
                     guard width > 0, abs(width - measuredWidth) > 0.5 else { return }
                     // Heights are width-dependent: drop them and mount one full
                     // pass so every block is remeasured before windowing resumes.
                     measuredWidth = width
                     measuredHeights.removeAll(keepingCapacity: true)
+                    visibleBlockRange = nil
                 }
                 .onPreferenceChange(AssistantMarkdownHeightKey.self) { values in
                     for (id, height) in values where height > 0 {
@@ -219,25 +250,75 @@ struct AssistantMarkdownBlocksView: View {
                 }
                 .onChange(of: resetToken) { _ in
                     measuredHeights.removeAll(keepingCapacity: true)
+                    visibleBlockRange = nil
                 }
                 .onChange(of: dynamicTypeSize) { _ in
                     measuredHeights.removeAll(keepingCapacity: true)
+                    visibleBlockRange = nil
                 }
         }
     }
 
-    /// Windowing needs every frozen block to have a height; until then (first
-    /// pass, or after a width change) everything stays mounted. VoiceOver always
-    /// sees the whole reply, matching the transcript's row policy.
-    private var liveWindow: Int {
-        guard mode == .windowed, !segments.isEmpty else { return Int.max }
-        let allMeasured = segments.dropLast().allSatisfy { measuredHeights[$0.id] != nil }
-        return Self.mountedWindow(
-            mode: mode,
-            allMeasured: allMeasured,
-            voiceOver: AssistantMarkdownAccessibility.isVoiceOverEnabled(),
-            followsTail: followsTail
+    /// Exact document geometry for placeholder wrapping. Every origin includes
+    /// the `max(previous.bottom, next.top)` gap that the row will apply.
+    private var blockLayout: AssistantMarkdownBlockLayout {
+        var origins: [CGFloat] = []
+        var heights: [CGFloat] = []
+        var y: CGFloat = 0
+        for (index, segment) in segments.enumerated() {
+            y += gap(before: index)
+            guard let height = measuredHeights[segment.id] else {
+                return AssistantMarkdownBlockLayout(
+                    origins: origins, heights: heights, isComplete: false
+                )
+            }
+            origins.append(y)
+            heights.append(height)
+            y += height
+        }
+        return AssistantMarkdownBlockLayout(
+            origins: origins, heights: heights, isComplete: !segments.isEmpty
         )
+    }
+
+    /// A visible range is only trustworthy when every block has a measured
+    /// height; before that (first pass, width/type change) mount everything so
+    /// it can be measured. VoiceOver always gets the whole reply.
+    private var cullingEnabled: Bool {
+        mode == .windowed
+            && segments.count > Self.mountedBlockWindow
+            && !AssistantMarkdownAccessibility.isVoiceOverEnabled()
+            && blockLayout.isComplete
+    }
+
+    /// Scroll-driven culling with a measured-height fallback. This is the
+    /// viewport-bounded policy from Zed's long-message renderer: only blocks
+    /// intersecting the viewport (+ one screen of buffer) stay mounted; the rest
+    /// keep their exact measured height. Before the first scroll report, fall
+    /// back to the previous newest-six / all-mounted policy so no content can
+    /// disappear during layout.
+    private var mountPolicy: AssistantMarkdownBlockMountPolicy {
+        guard mode == .windowed, !segments.isEmpty,
+              !AssistantMarkdownAccessibility.isVoiceOverEnabled(),
+              blockLayout.isComplete
+        else { return .all }
+        // At the tail the shipped newest-six policy is benchmarked and keeps the
+        // per-tick layout cost bounded. The observer still tracks the visible
+        // range, so the first scroll away from the tail already has a culling
+        // window and does not fall back to mounting every block in one frame.
+        if followsTail {
+            let window = Self.mountedWindow(
+                mode: mode,
+                allMeasured: true,
+                voiceOver: false,
+                followsTail: true
+            )
+            return window == Int.max ? .all : .newest(window)
+        }
+        if let visibleBlockRange {
+            return .range(visibleBlockRange)
+        }
+        return .all
     }
 
     /// Windowing is only safe while the reader is pinned to the tail: SwiftUI is
@@ -262,10 +343,14 @@ struct AssistantMarkdownBlocksView: View {
     }
 
     @ViewBuilder
-    private func rows(window: Int) -> some View {
+    private func rows(policy: AssistantMarkdownBlockMountPolicy) -> some View {
         ForEach(Array(segments.enumerated()), id: \.element.id) { index, segment in
             let height = measuredHeights[segment.id]
-            if mode == .windowed, index < segments.count - window, let height {
+            if let height, !policy.mounts(
+                index: index,
+                count: segments.count,
+                includeLast: isStreaming
+            ) {
                 Color.clear
                     .frame(maxWidth: .infinity)
                     .frame(height: height)
@@ -315,6 +400,322 @@ private struct AssistantMarkdownSegmentView: View, Equatable {
     var body: some View { Markdown(content) }
 }
 
+/// Mount policy for one measured block. `includeLast` keeps the still-growing
+/// tail mounted even when it is outside the viewport, because its height is the
+/// one placeholder that cannot be trusted across a streaming revision.
+private enum AssistantMarkdownBlockMountPolicy {
+    case all
+    case newest(Int)
+    case range(Range<Int>)
+
+    func mounts(index: Int, count: Int, includeLast: Bool) -> Bool {
+        if includeLast, index == count - 1 { return true }
+        switch self {
+        case .all:
+            return true
+        case .newest(let window):
+            return index >= count - window
+        case .range(let range):
+            return range.contains(index)
+        }
+    }
+}
+
+/// Exact layout of the frozen segments relative to the blocks container.
+/// Internal so the viewport-observer integration test can build the same
+/// layout the view feeds it.
+struct AssistantMarkdownBlockLayout: Equatable {
+    var origins: [CGFloat] = []
+    var heights: [CGFloat] = []
+    var isComplete = false
+}
+
+/// Pure viewport math, extracted so the mount window can be tested without a
+/// live `NSScrollView`.
+///
+/// Returns `nil` when the inputs cannot describe a viewport yet. An empty range
+/// means the container is outside the scroll viewport, so only the streaming
+/// tail (if any) needs to stay mounted.
+enum AssistantMarkdownViewportCulling {
+    static func visibleBlockRange(
+        visibleRect: CGRect,
+        containerOrigin: CGPoint,
+        origins: [CGFloat],
+        heights: [CGFloat],
+        buffer: CGFloat
+    ) -> Range<Int>? {
+        guard origins.count == heights.count, !origins.isEmpty else { return nil }
+        guard visibleRect.width > 0, visibleRect.height > 0 else { return nil }
+        var expanded = visibleRect
+        expanded.origin.y -= buffer
+        expanded.size.height += buffer * 2
+        var first: Int?
+        var last: Int?
+        for index in origins.indices {
+            let frame = CGRect(
+                x: containerOrigin.x,
+                y: containerOrigin.y + origins[index],
+                width: 1,
+                height: heights[index]
+            )
+            guard frame.intersects(expanded) else { continue }
+            if first == nil { first = index }
+            last = index
+        }
+        guard let first, let last else { return 0..<0 }
+        return first..<(last + 1)
+    }
+}
+
+/// Watches the enclosing scroll view without publishing SwiftUI state on every
+/// scroll tick. The callback fires only when the intersecting block set changes
+/// (or when layout changes while the visible range stays the same).
+private struct AssistantMarkdownViewportObserver: NSViewRepresentable {
+    let layout: AssistantMarkdownBlockLayout
+    let onVisibleRangeChange: (Range<Int>) -> Void
+
+    func makeNSView(context: Context) -> AssistantMarkdownViewportObserverView {
+        let view = AssistantMarkdownViewportObserverView()
+        view.layout = layout
+        view.onVisibleRangeChange = onVisibleRangeChange
+        return view
+    }
+
+    func updateNSView(_ view: AssistantMarkdownViewportObserverView, context: Context) {
+        view.layout = layout
+        view.onVisibleRangeChange = onVisibleRangeChange
+        view.refresh()
+    }
+}
+
+@MainActor
+final class AssistantMarkdownViewportObserverView: NSView {
+    var layout = AssistantMarkdownBlockLayout()
+    var onVisibleRangeChange: (Range<Int>) -> Void = { _ in }
+
+    private weak var observedScrollView: NSScrollView?
+    private var boundsObserver: NSObjectProtocol?
+    private var recomputeScheduled = false
+    private var lastRange: Range<Int>?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        scheduleAttach()
+    }
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        scheduleAttach()
+    }
+
+    deinit {
+        if let boundsObserver {
+            NotificationCenter.default.removeObserver(boundsObserver)
+        }
+    }
+
+    func refresh() {
+        scheduleRecompute()
+    }
+
+    /// Deterministic teardown for the viewport integration test. Production
+    /// views rely on `deinit`, but a test must not leave a NotificationCenter
+    /// block registered while later UI tests run.
+    func stopObserving() {
+        detach()
+    }
+
+    private func scheduleAttach() {
+        Task { @MainActor [weak self] in self?.attach() }
+    }
+
+    private func attach() {
+        guard let scrollView = enclosingScrollView else { return }
+        if observedScrollView === scrollView {
+            scheduleRecompute()
+            return
+        }
+        detach()
+        observedScrollView = scrollView
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        boundsObserver = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView,
+            queue: .main
+        ) { [weak self] _ in self?.scheduleRecompute() }
+        scheduleRecompute()
+    }
+
+    private func detach() {
+        recomputeScheduled = false
+        if let boundsObserver {
+            NotificationCenter.default.removeObserver(boundsObserver)
+        }
+        boundsObserver = nil
+        observedScrollView = nil
+        lastRange = nil
+    }
+
+    private func scheduleRecompute() {
+        guard !recomputeScheduled else { return }
+        recomputeScheduled = true
+        Task { @MainActor [weak self] in
+            self?.recomputeScheduled = false
+            self?.recompute()
+        }
+    }
+
+    private func recompute() {
+        guard let scrollView = observedScrollView,
+              let document = scrollView.documentView,
+              !layout.origins.isEmpty
+        else { return }
+        let container = convert(bounds, to: document)
+        let viewportHeight = scrollView.contentView.bounds.height
+        guard container.width > 0, container.height > 0, viewportHeight > 0,
+              let range = AssistantMarkdownViewportCulling.visibleBlockRange(
+                  visibleRect: scrollView.documentVisibleRect,
+                  containerOrigin: container.origin,
+                  origins: layout.origins,
+                  heights: layout.heights,
+                  buffer: viewportHeight
+              )
+        else { return }
+        guard lastRange != range else { return }
+        lastRange = range
+        #if DEBUG
+        AssistantMarkdownViewportProbe.record(
+            range: range,
+            visibleRect: scrollView.documentVisibleRect,
+            container: container,
+            origins: layout.origins,
+            heights: layout.heights
+        )
+        #endif
+        onVisibleRangeChange(range)
+    }
+}
+
+/// Signals when a streaming row returns to the scroll viewport. Bounds changes
+/// do not invalidate SwiftUI, so without this a deferred parse has no event to
+/// resume on while the model is between tokens.
+private struct AssistantMarkdownVisibilityObserver: NSViewRepresentable {
+    let onBecomeVisible: () -> Void
+
+    func makeNSView(context: Context) -> AssistantMarkdownVisibilityObserverView {
+        let view = AssistantMarkdownVisibilityObserverView()
+        view.onBecomeVisible = onBecomeVisible
+        return view
+    }
+
+    func updateNSView(_ view: AssistantMarkdownVisibilityObserverView, context: Context) {
+        view.onBecomeVisible = onBecomeVisible
+        view.refresh()
+    }
+}
+
+@MainActor
+private final class AssistantMarkdownVisibilityObserverView: NSView {
+    var onBecomeVisible: () -> Void = {}
+
+    private weak var observedScrollView: NSScrollView?
+    private weak var observedWindow: NSWindow?
+    private var boundsObserver: NSObjectProtocol?
+    private var occlusionObserver: NSObjectProtocol?
+    private var activationObserver: NSObjectProtocol?
+    private var checkScheduled = false
+    private var wasVisible = false
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        scheduleAttach()
+    }
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        scheduleAttach()
+    }
+
+    deinit {
+        for observer in [boundsObserver, occlusionObserver, activationObserver] {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+        }
+    }
+
+    func refresh() {
+        scheduleCheck()
+    }
+
+    private func scheduleAttach() {
+        Task { @MainActor [weak self] in self?.attach() }
+    }
+
+    private func attach() {
+        guard let scrollView = enclosingScrollView else { return }
+        if observedScrollView !== scrollView {
+            detach()
+            observedScrollView = scrollView
+            scrollView.contentView.postsBoundsChangedNotifications = true
+            boundsObserver = NotificationCenter.default.addObserver(
+                forName: NSView.boundsDidChangeNotification,
+                object: scrollView.contentView,
+                queue: .main
+            ) { [weak self] _ in self?.scheduleCheck() }
+        }
+        guard let window, observedWindow !== window else {
+            scheduleCheck()
+            return
+        }
+        if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
+        observedWindow = window
+        occlusionObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification,
+            object: window,
+            queue: .main
+        ) { [weak self] _ in self?.scheduleCheck() }
+        if activationObserver == nil {
+            activationObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didBecomeActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in self?.scheduleCheck() }
+        }
+        scheduleCheck()
+    }
+
+    private func detach() {
+        checkScheduled = false
+        if let boundsObserver { NotificationCenter.default.removeObserver(boundsObserver) }
+        boundsObserver = nil
+        observedScrollView = nil
+        wasVisible = false
+    }
+
+    private func scheduleCheck() {
+        guard !checkScheduled else { return }
+        checkScheduled = true
+        Task { @MainActor [weak self] in
+            self?.checkScheduled = false
+            self?.checkVisibility()
+        }
+    }
+
+    private func checkVisibility() {
+        guard let scrollView = observedScrollView,
+              let document = scrollView.documentView
+        else { return }
+        let isVisible = MarkdownRenderActivity.isApplicationVisible()
+            && MarkdownRenderActivity.isWindowVisible(scrollView.window)
+            && scrollView.documentVisibleRect.intersects(convert(bounds, to: document))
+        guard isVisible, !wasVisible else {
+            wasVisible = isVisible
+            return
+        }
+        wasVisible = true
+        onBecomeVisible()
+    }
+}
+
 @MainActor
 final class AssistantMarkdownPresentation: ObservableObject {
     @Published private(set) var content: MarkdownContent
@@ -329,6 +730,10 @@ final class AssistantMarkdownPresentation: ObservableObject {
     var renderAllowed: (() -> Bool)?
     private(set) var renderedText: String
     private var pendingText: String
+    /// Whether the latest pending revision is still streaming. Completion
+    /// renders immediately, so a pending revision that differs from
+    /// `renderedText` is always a streaming one.
+    private var pendingIsStreaming = false
     private var renderTask: Task<Void, Never>?
     private let delayNanoseconds: UInt64
     private var streamingAccumulator = StreamingMarkdownAccumulator()
@@ -377,6 +782,7 @@ final class AssistantMarkdownPresentation: ObservableObject {
 
     func update(text: String, isStreaming: Bool) {
         pendingText = text
+        pendingIsStreaming = isStreaming
         guard isStreaming else {
             cancel()
             render(cache: true)
@@ -396,6 +802,15 @@ final class AssistantMarkdownPresentation: ObservableObject {
             self.renderTask = nil
             self.render(cache: false)
         }
+    }
+
+    /// A row that left the parse gate keeps its text but loses its render
+    /// trigger. The visibility observer calls this when the row comes back, so
+    /// a pause between tokens cannot leave stale content on screen.
+    func resumeIfVisible() {
+        guard pendingIsStreaming, pendingText != renderedText else { return }
+        guard renderAllowed?() ?? true else { return }
+        update(text: pendingText, isStreaming: true)
     }
 
     func cancel() {
@@ -486,6 +901,50 @@ enum AssistantMarkdownDiagnostics {
         entries
             .filter { $0.ordinal > checkpoint }
             .compactMap { $0.presentation?.renderedText }
+    }
+}
+#endif
+
+#if DEBUG
+/// Read-only seam for the scroll-viewport integration test. The pure range
+/// math is tested separately; this proves the NSView actually attaches to an
+/// enclosing scroll view and reports the visible block band.
+@MainActor
+enum AssistantMarkdownViewportProbe {
+    struct Sample {
+        let range: Range<Int>
+        let visibleRect: CGRect
+        let container: CGRect
+        let origins: [CGFloat]
+        let heights: [CGFloat]
+    }
+
+    private(set) static var samples: [Sample] = []
+    static var observedRanges: [Range<Int>] { samples.map(\.range) }
+    /// Off in normal Debug runs; only the viewport integration test turns it on.
+    static var isEnabled = false
+
+    static func reset() {
+        samples.removeAll(keepingCapacity: true)
+        isEnabled = true
+    }
+
+    static func record(
+        range: Range<Int>,
+        visibleRect: CGRect,
+        container: CGRect,
+        origins: [CGFloat],
+        heights: [CGFloat]
+    ) {
+        guard isEnabled else { return }
+        samples.append(Sample(
+            range: range,
+            visibleRect: visibleRect,
+            container: container,
+            origins: origins,
+            heights: heights
+        ))
+        if samples.count > 64 { samples.removeFirst(32) }
     }
 }
 #endif

@@ -44,6 +44,35 @@ final class AssistantMarkdownPresentationTests: XCTestCase {
         presentation.cancel()
     }
 
+    /// The parse gate only runs when text arrives. A row that scrolls back into
+    /// view between tokens has no update to wake it, so the visibility observer
+    /// must flush the pending revision explicitly.
+    func testDeferredStreamingResumesWhenVisibilityReturns() async throws {
+        let presentation = AssistantMarkdownPresentation(text: "", delayNanoseconds: 5_000_000)
+        presentation.renderAllowed = { false }
+        presentation.update(text: "**pending while hidden**", isStreaming: true)
+        try await Task.sleep(nanoseconds: 60_000_000)
+        XCTAssertEqual(presentation.renderedText, "")
+
+        presentation.renderAllowed = { true }
+        presentation.resumeIfVisible()
+        try await Task.sleep(nanoseconds: 60_000_000)
+        XCTAssertEqual(presentation.renderedText, "**pending while hidden**")
+        presentation.cancel()
+    }
+
+    func testResumeDoesNotReRenderCompletedContent() {
+        let presentation = AssistantMarkdownPresentation(text: "", delayNanoseconds: 5_000_000)
+        presentation.renderAllowed = { false }
+        presentation.update(text: "partial", isStreaming: true)
+        presentation.update(text: "**complete**", isStreaming: false)
+        XCTAssertEqual(presentation.renderedText, "**complete**")
+
+        presentation.renderAllowed = { true }
+        presentation.resumeIfVisible()
+        XCTAssertEqual(presentation.renderedText, "**complete**")
+    }
+
     func testCompletionFlushesEvenWhenStreamingRendersAreDeferred() {
         let presentation = AssistantMarkdownPresentation(text: "", delayNanoseconds: 5_000_000)
         presentation.renderAllowed = { false }
@@ -133,6 +162,105 @@ final class AssistantMarkdownPresentationTests: XCTestCase {
     /// exactly the same height as the single whole-document Markdown view.
     /// Segment margins are derived from MarkdownUI's `Theme.gitHub` block
     /// margins, so a mismatch means the spacing table is wrong.
+    /// Culling must change which blocks are mounted, never the document height:
+    /// the transcript anchor math reads row frames in document coordinates.
+    func testScrollDrivenCullingKeepsDocumentHeightStable() {
+        let segments = (0..<30).map { index in
+            StreamingMarkdownSegment(
+                id: index,
+                content: MarkdownContent("Paragraph \(index) with enough text to wrap across the available width.")
+            )
+        }
+        let host = NSHostingView(
+            rootView: AssistantMarkdownBlocksView(
+                segments: segments,
+                mode: .windowed,
+                resetToken: 0,
+                isStreaming: false
+            )
+            .environment(\.transcriptFollowsTail, false)
+            .frame(width: 420)
+        )
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 420, height: 300))
+        scroll.hasVerticalScroller = true
+        scroll.documentView = host
+        defer { scroll.documentView = nil }
+
+        for _ in 0..<8 {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
+            host.layoutSubtreeIfNeeded()
+        }
+        let fullHeight = host.fittingSize.height
+        XCTAssertGreaterThan(fullHeight, 300)
+        host.frame.size.height = max(host.frame.height, fullHeight)
+
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: fullHeight / 2 - 150))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        NotificationCenter.default.post(
+            name: NSView.boundsDidChangeNotification,
+            object: scroll.contentView
+        )
+        for _ in 0..<8 {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
+            host.layoutSubtreeIfNeeded()
+        }
+        XCTAssertEqual(host.fittingSize.height, fullHeight, accuracy: 1.0)
+    }
+
+    /// Exercises the AppKit side in isolation from SwiftUI hosting: the
+    /// observer must attach to an enclosing scroll view, convert coordinates
+    /// correctly and report the band around the scrolled viewport.
+    func testViewportObserverReportsScrolledBlockBand() {
+        AssistantMarkdownViewportProbe.reset()
+        let origins: [CGFloat] = stride(from: 0, to: 3000, by: 100).map { $0 }
+        let heights = Array(repeating: CGFloat(100), count: origins.count)
+        let document = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 3000))
+        let observer = AssistantMarkdownViewportObserverView()
+        observer.layout = AssistantMarkdownBlockLayout(
+            origins: origins,
+            heights: heights,
+            isComplete: true
+        )
+        observer.onVisibleRangeChange = { range in
+            AssistantMarkdownViewportProbe.record(
+                range: range,
+                visibleRect: .zero,
+                container: .zero,
+                origins: origins,
+                heights: heights
+            )
+        }
+        observer.frame = document.bounds
+        document.addSubview(observer)
+
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 420, height: 300))
+        scroll.hasVerticalScroller = true
+        scroll.documentView = document
+        defer {
+            AssistantMarkdownViewportProbe.isEnabled = false
+            observer.stopObserving()
+            scroll.documentView = nil
+        }
+
+        for _ in 0..<6 {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
+            document.layoutSubtreeIfNeeded()
+        }
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: 1500))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        NotificationCenter.default.post(
+            name: NSView.boundsDidChangeNotification,
+            object: scroll.contentView
+        )
+        for _ in 0..<6 {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
+        }
+        XCTAssertTrue(
+            AssistantMarkdownViewportProbe.observedRanges.contains { $0.contains(15) },
+            "observer ranges: \(AssistantMarkdownViewportProbe.observedRanges)"
+        )
+    }
+
     func testSegmentedLayoutMatchesWholeDocumentHeight() throws {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -189,6 +317,74 @@ final class AssistantMarkdownPresentationTests: XCTestCase {
             AssistantMarkdownBlocksView.mountedWindow(
                 mode: .eager, allMeasured: true, voiceOver: false),
             Int.max
+        )
+    }
+
+    func testViewportCullingUsesVisibleRectAndBuffer() {
+        let origins: [CGFloat] = [0, 100, 200, 300, 400]
+        let heights: [CGFloat] = [100, 100, 100, 100, 100]
+        // Blocks 2 (200..300) and 3 (300..400) overlap 250..399.
+        XCTAssertEqual(
+            AssistantMarkdownViewportCulling.visibleBlockRange(
+                visibleRect: CGRect(x: 0, y: 250, width: 400, height: 149),
+                containerOrigin: .zero,
+                origins: origins,
+                heights: heights,
+                buffer: 0
+            ),
+            2..<4
+        )
+        // One screen of buffer must include the next block below.
+        XCTAssertEqual(
+            AssistantMarkdownViewportCulling.visibleBlockRange(
+                visibleRect: CGRect(x: 0, y: 250, width: 400, height: 149),
+                containerOrigin: .zero,
+                origins: origins,
+                heights: heights,
+                buffer: 50
+            ),
+            2..<5
+        )
+        // The container origin is in document coordinates, not block-local.
+        XCTAssertEqual(
+            AssistantMarkdownViewportCulling.visibleBlockRange(
+                visibleRect: CGRect(x: 0, y: 1250, width: 400, height: 149),
+                containerOrigin: CGPoint(x: 0, y: 1000),
+                origins: origins,
+                heights: heights,
+                buffer: 0
+            ),
+            2..<4
+        )
+        // A container outside the viewport has no mounted content.
+        XCTAssertEqual(
+            AssistantMarkdownViewportCulling.visibleBlockRange(
+                visibleRect: CGRect(x: 0, y: 2000, width: 400, height: 100),
+                containerOrigin: CGPoint(x: 0, y: 1000),
+                origins: origins,
+                heights: heights,
+                buffer: 0
+            ),
+            0..<0
+        )
+        // Incomplete layout data must not cull anything.
+        XCTAssertNil(
+            AssistantMarkdownViewportCulling.visibleBlockRange(
+                visibleRect: CGRect(x: 0, y: 0, width: 400, height: 100),
+                containerOrigin: .zero,
+                origins: [],
+                heights: [],
+                buffer: 0
+            )
+        )
+        XCTAssertNil(
+            AssistantMarkdownViewportCulling.visibleBlockRange(
+                visibleRect: .zero,
+                containerOrigin: .zero,
+                origins: origins,
+                heights: heights,
+                buffer: 0
+            )
         )
     }
 
