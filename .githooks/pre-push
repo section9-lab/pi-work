@@ -26,6 +26,13 @@ fi
 if [ -n "$base_ref" ]; then
   files=()
   while IFS= read -r file; do
+    # SwiftLint only owns these roots (.swiftlint.yml `included`). Passing a
+    # file outside them makes `lint.sh files` report violations the project-wide
+    # budget can never contain.
+    case "$file" in
+      PiWork/*|PiWorkTests/*) ;;
+      *) continue ;;
+    esac
     if [ -f "$file" ]; then
       files+=("$file")
     fi
