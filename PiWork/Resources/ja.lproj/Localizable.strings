@@ -325,6 +325,7 @@
 "sidebar.export_html_report" = "HTML レポートを書き出す";
 "sidebar.delete_session" = "セッションを削除";
 "sidebar.session_finished_unread" = "完了・未確認";
+"sidebar.session_interrupted" = "前回の実行は中断されました";
 "sidebar.remove_project" = "プロジェクトを削除";
 "sidebar.remove_project_title" = "%@ を削除しますか？";
 "sidebar.remove_project_action" = "プロジェクトを削除してセッションをすべて削除";

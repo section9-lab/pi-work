@@ -56,6 +56,12 @@ struct ChatView: View {
     @State private var isFollowingTranscriptTail = true
     @State private var isTranscriptAutoFollowPaused = false
     @State private var isAdjustingTranscriptScroll = false
+    // True while a freshly presented session still has to prove either its
+    // saved reading anchor or the tail. Layout callbacks must not record the
+    // transient top-of-document position as a user reading position.
+    @State private var isSessionScrollPending = false
+    @State private var pendingSessionScrollRestore: PendingSessionScrollRestore?
+    @State private var transcriptScrollSnapshots = TranscriptScrollSnapshotStore()
     @State private var transcriptScrollRequest = 0
     @State private var transcriptScrollTask: Task<Void, Never>?
     @State private var transcriptScrollTaskID: UUID?
@@ -89,6 +95,12 @@ struct ChatView: View {
     @State private var currentPromptID: String?
     @State private var highlightedPromptID: String?
     @State private var promptHighlightTask: Task<Void, Never>?
+
+    private struct PendingSessionScrollRestore: Equatable {
+        let sessionID: String
+        let snapshot: TranscriptScrollSnapshot
+        let restorationID: UUID
+    }
 
     init(
         mode: SidebarTab,
@@ -311,17 +323,17 @@ struct ChatView: View {
             historyAnchorRestoreTask = nil
             historyAnchorRestoreID = nil
             isAdjustingTranscriptScroll = false
+            isSessionScrollPending = false
+            if let presentedSessionID {
+                transcriptScrollSnapshots.touch(presentedSessionID)
+            }
         }
         .task(id: activeSessionId) {
+            if let presentedSessionID {
+                transcriptScrollSnapshots.touch(presentedSessionID)
+            }
             historyPrefetchTask?.cancel()
             historyPrefetchTask = nil; historyPrefetchID = nil; historyPrefetchCursor = nil
-            transcriptScrollTask?.cancel()
-            transcriptScrollTask = nil
-            transcriptScrollTaskID = nil
-            historyAnchorRestoreTask?.cancel()
-            historyAnchorRestoreTask = nil
-            historyAnchorRestoreID = nil
-            isAdjustingTranscriptScroll = false
             await loadSlashCommands()
         }
         .task(id: gitBranchLoadID) {
@@ -331,6 +343,15 @@ struct ChatView: View {
             guard activeSessionId != nil else {
                 transcriptPresentation.clear()
                 transcriptToolExpansion.reset()
+                transcriptScrollTask?.cancel()
+                transcriptScrollTask = nil
+                transcriptScrollTaskID = nil
+                historyAnchorRestoreTask?.cancel()
+                historyAnchorRestoreTask = nil
+                historyAnchorRestoreID = nil
+                isAdjustingTranscriptScroll = false
+                isSessionScrollPending = false
+                pendingSessionScrollRestore = nil
                 presentedSessionID = nil
                 readySessionPresentationID = nil
                 isPreparingSessionPresentation = false
@@ -339,6 +360,19 @@ struct ChatView: View {
             let presentationID = sessionPresentationID
             presentationAttempt &+= 1
             let attempt = presentationAttempt
+            let activeID = activeSessionId
+            let visibleIDs: [String]
+            let restoreSnapshot: TranscriptScrollSnapshot?
+            if let activeID, let record = sessionStore.records[activeID] {
+                visibleIDs = TranscriptSourceProjection.visibleMessages(
+                    in: record,
+                    streamingID: record.streamingTranscriptMessageID
+                ).map(\.id)
+                restoreSnapshot = transcriptScrollSnapshots.snapshot(for: activeID)
+            } else {
+                visibleIDs = []
+                restoreSnapshot = nil
+            }
             if let activeSessionId {
                 sessionStore.markActiveSessionOpenPerformance(
                     sessionID: activeSessionId,
@@ -360,6 +394,13 @@ struct ChatView: View {
             }
             await Task.yield()
 
+            transcriptScrollTask?.cancel()
+            transcriptScrollTask = nil
+            transcriptScrollTaskID = nil
+            historyAnchorRestoreTask?.cancel()
+            historyAnchorRestoreTask = nil
+            historyAnchorRestoreID = nil
+            isAdjustingTranscriptScroll = false
             actionFailure = nil
             gitBranches = .unavailable
             historyLoadID = nil
@@ -367,7 +408,7 @@ struct ChatView: View {
             transcriptMessageLimit = TranscriptWindow.batchSize
             transcriptNavigation = TranscriptWindowNavigation()
             presentedMessageLimit = SessionPresentationBatch.initialCount
-            presentedSessionID = activeSessionId
+            presentedSessionID = activeID
             loadedToolOutputs.removeAll()
             loadedToolOutputOrder.removeAll()
             loadedToolOutputBytes = 0
@@ -380,18 +421,47 @@ struct ChatView: View {
             MessageImageThumbnailCache.clear()
             isTranscriptAutoFollowPaused = false
             isFollowingTranscriptTail = true
-            transcriptScrollRequest &+= 1
+            isSessionScrollPending = true
+            pendingSessionScrollRestore = nil
+            if let activeID, let restoreSnapshot, !restoreSnapshot.atBottom,
+               visibleIDs.contains(restoreSnapshot.anchorMessageID) {
+                // Recreate the bounded window around the saved anchor instead
+                // of starting from the latest 48 rows. Jump keeps half a
+                // window below the anchor so it is on screen immediately.
+                var navigation = TranscriptWindowNavigation()
+                navigation.jump(to: restoreSnapshot.anchorMessageID, in: visibleIDs)
+                transcriptNavigation = navigation
+                transcriptMessageLimit = navigation.count
+                presentedMessageLimit = navigation.count
+                isTranscriptAutoFollowPaused = true
+                isFollowingTranscriptTail = false
+                pendingSessionScrollRestore = PendingSessionScrollRestore(
+                    sessionID: activeID,
+                    snapshot: restoreSnapshot,
+                    restorationID: UUID()
+                )
+            }
+            if pendingSessionScrollRestore == nil {
+                transcriptScrollRequest &+= 1
+            }
             await Task.yield()
 
             // The whole window renders in one pass; a single frame is enough for
             // layout to settle before pinning the scroll view to the tail.
             try? await Task.sleep(nanoseconds: 16_000_000)
             guard !Task.isCancelled, attempt == presentationAttempt else { return }
-            transcriptScrollRequest &+= 1
+            if pendingSessionScrollRestore == nil {
+                transcriptScrollRequest &+= 1
+            }
             await Task.yield()
             guard attempt == presentationAttempt else { return }
             readySessionPresentationID = presentationID
             isPreparingSessionPresentation = false
+            if messagePresentation.messages.isEmpty {
+                // Empty sessions never mount a scroll view; no later
+                // onAppear will clear this gate.
+                isSessionScrollPending = false
+            }
             if let activeSessionId {
                 sessionStore.markActiveSessionOpenPerformance(
                     sessionID: activeSessionId,
@@ -539,7 +609,14 @@ struct ChatView: View {
                                 loadNewerMessages(messages: messages, using: proxy)
                             },
                             onScrollPositionChange: { nearBottom in
-                                updateTranscriptAutoFollowFromScrollView(isNearBottom: nearBottom && !hasNewerMessages)
+                                updateTranscriptAutoFollowFromScrollView(
+                                    isNearBottom: nearBottom && !hasNewerMessages
+                                )
+                                recordTranscriptScrollSnapshot(
+                                    messages: messages,
+                                    hasNewerMessages: hasNewerMessages,
+                                    isNearBottom: nearBottom
+                                )
                             },
                             onVirtualizationWindowChange: {
                                 virtualizationEpoch &+= 1
@@ -557,33 +634,35 @@ struct ChatView: View {
                     virtualizationEpoch &+= 1
                 }
                 .overlay(alignment: .bottom) {
-                    if !isFollowingTranscriptTail {
-                        Button {
-                            scrollToTranscriptTail(using: proxy)
-                        } label: {
-                            Image(systemName: "arrow.down")
-                                .font(.system(size: 13, weight: .semibold))
-                                .frame(width: 34, height: 34)
-                                .contentShape(Circle())
+                    Group {
+                        if !isFollowingTranscriptTail {
+                            Button {
+                                scrollToTranscriptTail(using: proxy)
+                            } label: {
+                                Image(systemName: "arrow.down")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .frame(width: 34, height: 34)
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Color.primary.opacity(0.72))
+                            .background(.regularMaterial, in: Circle())
+                            .overlay(
+                                Circle()
+                                    .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
+                            )
+                            .shadow(color: AppPalette.subtleShadow, radius: 7, y: 2)
+                            .padding(.bottom, 12)
+                            .help(L10n.string("chat.scroll_to_latest"))
+                            .accessibilityLabel(L10n.string("chat.scroll_to_latest"))
+                            .accessibilityIdentifier("transcript-jump-to-latest")
+                            .transition(.opacity)
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Color.primary.opacity(0.72))
-                        .background(.regularMaterial, in: Circle())
-                        .overlay(
-                            Circle()
-                                .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
-                        )
-                        .shadow(color: AppPalette.subtleShadow, radius: 7, y: 2)
-                        .padding(.bottom, 12)
-                        .help(L10n.string("chat.scroll_to_latest"))
-                        .accessibilityLabel(L10n.string("chat.scroll_to_latest"))
-                        .accessibilityIdentifier("transcript-jump-to-latest")
-                        .transition(
-                            accessibilityReduceMotion
-                                ? .opacity
-                                : .scale(scale: 0.92).combined(with: .opacity)
-                        )
                     }
+                    .animation(
+                        accessibilityReduceMotion ? nil : .easeOut(duration: 0.16),
+                        value: isFollowingTranscriptTail
+                    )
                 }
                 .overlay(alignment: .trailing) {
                     // Space is reserved in the transcript above, so navigation
@@ -604,10 +683,6 @@ struct ChatView: View {
                         .transition(.opacity)
                     }
                 }
-                .animation(
-                    accessibilityReduceMotion ? nil : .easeOut(duration: 0.16),
-                    value: isFollowingTranscriptTail
-                )
                 .onPreferenceChange(TranscriptBottomPreferenceKey.self) { bottomY in
                     guard !hasNewerMessages else { return }
                     let shouldFollow = isFollowingTranscriptTail && !isTranscriptAutoFollowPaused
@@ -623,13 +698,23 @@ struct ChatView: View {
                     )
                     isFollowingTranscriptTail = updated.isFollowingTail
                     isTranscriptAutoFollowPaused = updated.isPaused
-                    if shouldFollow, !isAdjustingTranscriptScroll {
+                    if TranscriptScrollPresentation.needsTailScroll(
+                        bottomY: bottomY,
+                        viewportHeight: viewport.size.height,
+                        threshold: TranscriptLayout.followThreshold,
+                        isFollowing: shouldFollow,
+                        isAdjusting: isAdjustingTranscriptScroll
+                    ) {
                         scheduleTranscriptScroll(using: proxy)
                     }
                 }
                 .onPreferenceChange(TranscriptRowFramesPreferenceKey.self) { frames in
                     transcriptViewport.frames = frames
                     transcriptViewport.rememberMeasuredHeights(frames)
+                    recordTranscriptScrollSnapshot(
+                        messages: messages,
+                        hasNewerMessages: hasNewerMessages
+                    )
                 }
                 .onPreferenceChange(TranscriptPartFramesPreferenceKey.self) { frames in
                     transcriptViewport.partFrames = frames
@@ -650,11 +735,18 @@ struct ChatView: View {
                     scheduleTranscriptScroll(using: proxy)
                 }
                 .onChange(of: transcriptScrollRequest) { _ in
+                    guard pendingSessionScrollRestore == nil else { return }
                     scrollToTranscriptTail(using: proxy)
                 }
                 .onAppear {
                     DispatchQueue.main.async {
-                        scrollToTranscriptTail(using: proxy)
+                        if let restore = pendingSessionScrollRestore,
+                           restore.sessionID == activeSessionId {
+                            restoreSessionScroll(restore, using: proxy)
+                        } else {
+                            pendingSessionScrollRestore = nil
+                            scrollToTranscriptTail(using: proxy)
+                        }
                     }
                 }
             }
@@ -853,12 +945,14 @@ struct ChatView: View {
             transcriptScrollTask = nil
             transcriptScrollTaskID = nil
             guard !Task.isCancelled, activeSessionId == sessionID,
-                  !isTranscriptAutoFollowPaused else { return }
+                  !isTranscriptAutoFollowPaused,
+                  transcriptViewport.isNearBottom(threshold: TranscriptLayout.followThreshold) != true else { return }
             scrollToTranscriptTail(using: proxy)
         }
     }
 
     private func scrollToTranscriptTail(using proxy: ScrollViewProxy) {
+        guard pendingSessionScrollRestore == nil else { return }
         transcriptScrollTask?.cancel()
         if transcriptNavigation.endID != nil {
             transcriptNavigation.revealLatest()
@@ -879,23 +973,43 @@ struct ChatView: View {
         isAdjustingTranscriptScroll = true
         proxy.scrollTo(TranscriptLayout.tailID, anchor: .bottom)
 
-        // Markdown and tool rows can finish layout after the first jump.
-        // Retry while the tail settles; user input cancels the retries.
+        // Markdown and tool rows can finish layout long after the first jump.
+        // Keep correcting until the document height has been quiet for a few
+        // frames; a user wheel/key event cancels the task and takes over.
         transcriptScrollTask = Task { @MainActor in
             defer {
                 if transcriptScrollTaskID == taskID {
                     transcriptScrollTask = nil
                     transcriptScrollTaskID = nil
                     isAdjustingTranscriptScroll = false
+                    isSessionScrollPending = false
+                    if !isTranscriptAutoFollowPaused {
+                        recordTranscriptScrollSnapshot(
+                            messages: messagePresentation.messages,
+                            hasNewerMessages: false,
+                            isNearBottom: true
+                        )
+                    }
                 }
             }
-            for delay in [16_000_000, 50_000_000, 100_000_000, 200_000_000, 350_000_000] as [UInt64] {
+            let started = Date()
+            var lastHeight = transcriptViewport.documentHeight() ?? -1
+            var lastChange = started
+            while Date().timeIntervalSince(started) < 2 {
                 do {
-                    try await Task.sleep(nanoseconds: delay)
+                    try await Task.sleep(nanoseconds: 30_000_000)
                 } catch { return }
                 guard !Task.isCancelled, transcriptScrollTaskID == taskID,
                       activeSessionId == sessionID, !isTranscriptAutoFollowPaused else { return }
                 proxy.scrollTo(TranscriptLayout.tailID, anchor: .bottom)
+                if let height = transcriptViewport.documentHeight() {
+                    if abs(height - lastHeight) > 0.5 {
+                        lastHeight = height
+                        lastChange = Date()
+                    } else if Date().timeIntervalSince(lastChange) >= 0.15 {
+                        return
+                    }
+                }
                 await Task.yield()
             }
         }
@@ -1037,6 +1151,7 @@ struct ChatView: View {
         partID: String? = nil,
         sessionID: String,
         restorationID: UUID,
+        settlesSessionScroll: Bool = false,
         using proxy: ScrollViewProxy
     ) {
         historyAnchorRestoreTask?.cancel()
@@ -1056,6 +1171,9 @@ struct ChatView: View {
                     historyAnchorRestoreTask = nil
                     historyAnchorRestoreID = nil
                     isAdjustingTranscriptScroll = false
+                    if settlesSessionScroll {
+                        isSessionScrollPending = false
+                    }
                 }
             }
             // Preference dictionaries can still describe the *old* window
@@ -1086,6 +1204,62 @@ struct ChatView: View {
         }
     }
 
+    /// Restore a session snapshot after the transcript has mounted. The
+    /// window was already re-centred around the anchor by the presentation
+    /// task; this only has to place the same message at the same offset.
+    private func restoreSessionScroll(
+        _ restore: PendingSessionScrollRestore,
+        using proxy: ScrollViewProxy
+    ) {
+        guard presentedRecord?.id == restore.sessionID,
+              let anchor = messagePresentation.messages.first(
+                where: { $0.id == restore.snapshot.anchorMessageID }
+              ) else {
+            pendingSessionScrollRestore = nil
+            isSessionScrollPending = false
+            scrollToTranscriptTail(using: proxy)
+            return
+        }
+        pendingSessionScrollRestore = nil
+        isTranscriptAutoFollowPaused = true
+        isFollowingTranscriptTail = false
+        isAdjustingTranscriptScroll = true
+        restoreTranscriptAnchor(
+            anchor,
+            anchorPosition: .top,
+            viewportOffset: restore.snapshot.anchorOffset,
+            sessionID: restore.sessionID,
+            restorationID: restore.restorationID,
+            settlesSessionScroll: true,
+            using: proxy
+        )
+    }
+
+    private func recordTranscriptScrollSnapshot(
+        messages: [PiChatMessage],
+        hasNewerMessages: Bool,
+        isNearBottom: Bool? = nil,
+        now: Date = Date()
+    ) {
+        guard let sessionID = presentedSessionID,
+              sessionID == activeSessionId,
+              !isSessionTransitioning,
+              !isSessionScrollPending,
+              !isAdjustingTranscriptScroll,
+              !messages.isEmpty,
+              let anchor = transcriptViewport.captureMessageAnchor(in: messages) else { return }
+        let nearBottom = (isNearBottom
+            ?? transcriptViewport.isNearBottom(threshold: TranscriptLayout.followThreshold)
+            ?? false) && !hasNewerMessages
+        transcriptScrollSnapshots.save(
+            anchorMessageID: anchor.message.id,
+            anchorOffset: anchor.offset,
+            atBottom: nearBottom,
+            for: sessionID,
+            now: now
+        )
+    }
+
     private func pauseTranscriptAutoFollow() {
         transcriptScrollTask?.cancel()
         transcriptScrollTask = nil
@@ -1094,6 +1268,7 @@ struct ChatView: View {
         historyAnchorRestoreTask = nil
         historyAnchorRestoreID = nil
         isAdjustingTranscriptScroll = false
+        isSessionScrollPending = false
         if transcriptNavigation.endID == nil {
             let sourceIDs = messagePresentation.sourceIDs
             if !sourceIDs.isEmpty { transcriptNavigation.pin(in: sourceIDs) }
@@ -1108,7 +1283,7 @@ struct ChatView: View {
         // settling. The jump task owns state until its final retry; afterwards
         // the observer reports the real AppKit position, including a failed
         // jump that landed short of the tail.
-        guard !isAdjustingTranscriptScroll else { return }
+        guard !isAdjustingTranscriptScroll, !isSessionScrollPending else { return }
         if isNearBottom, transcriptNavigation.endID != nil { transcriptNavigation.followTail() }
         if isTranscriptAutoFollowPaused == isNearBottom {
             isTranscriptAutoFollowPaused = !isNearBottom
@@ -2011,7 +2186,13 @@ final class PromptRailPresentationCache: ObservableObject {
         virtualizationHeights.removeAll(keepingCapacity: true)
     }
 
-    func captureVisibleAnchor(in messages: [PiChatMessage]) -> (message: PiChatMessage, offset: CGFloat, partID: String?)? {
+    struct VisibleAnchor {
+        let message: PiChatMessage
+        let offset: CGFloat
+        let partID: String?
+    }
+
+    func captureVisibleAnchor(in messages: [PiChatMessage]) -> VisibleAnchor? {
         guard let height = scrollView?.contentView.bounds.height else { return nil }
         for message in messages {
             guard let raw = absoluteFrames[message.id] else { continue }
@@ -2023,11 +2204,38 @@ final class PromptRailPresentationCache: ObservableObject {
                 return rect.maxY > 0 && rect.minY < height ? (part.id, rect) : nil
             }
             if let part = parts.min(by: { $0.1.minY < $1.1.minY }) {
-                return (message, part.1.minY, part.0)
+                return VisibleAnchor(message: message, offset: part.1.minY, partID: part.0)
             }
-            return (message, frame.minY, nil)
+            return VisibleAnchor(message: message, offset: frame.minY, partID: nil)
         }
         return nil
+    }
+
+    /// Snapshot anchors use the message top instead of a part top: the row
+    /// reported here survives tool grouping and part-id changes, and the
+    /// restore loop can always resolve `currentFrame(for:)` for it.
+    func captureMessageAnchor(in messages: [PiChatMessage]) -> (message: PiChatMessage, offset: CGFloat)? {
+        guard let height = scrollView?.contentView.bounds.height else { return nil }
+        for message in messages {
+            guard let raw = absoluteFrames[message.id] else { continue }
+            let frame = adjusted(raw)
+            guard frame.maxY > 0, frame.minY < height else { continue }
+            return (message, frame.minY)
+        }
+        return nil
+    }
+
+    func documentHeight() -> CGFloat? {
+        scrollView?.documentView?.bounds.height
+    }
+
+    func isNearBottom(threshold: CGFloat) -> Bool? {
+        guard let scrollView, let document = scrollView.documentView else { return nil }
+        return TranscriptScrollPresentation.distances(
+            documentBounds: document.bounds,
+            visibleRect: scrollView.documentVisibleRect,
+            isFlipped: document.isFlipped
+        ).fromBottom <= threshold
     }
 
     /// Retain the source messages actually visible, including individual tools
@@ -2314,9 +2522,13 @@ final class TranscriptUserScrollObserverView: NSView {
 
     private func isOverOtherScrollView(in view: NSView, point: NSPoint, excluding transcript: NSScrollView) -> Bool {
         guard !view.isHiddenOrHasHiddenAncestor else { return false }
+        // Only descend into views that contain the event point. Walking every
+        // subview of the window on each wheel event was measurable in scroll
+        // profiles; containment keeps this O(path to the point).
+        let local = view.convert(point, from: nil)
+        guard view.bounds.contains(local) else { return false }
         if let scroll = view as? NSScrollView, scroll !== transcript {
-            let local = scroll.convert(point, from: nil)
-            if scroll.bounds.contains(local), scroll.visibleRect.contains(local) { return true }
+            if scroll.visibleRect.contains(local) { return true }
         }
         return view.subviews.contains { isOverOtherScrollView(in: $0, point: point, excluding: transcript) }
     }

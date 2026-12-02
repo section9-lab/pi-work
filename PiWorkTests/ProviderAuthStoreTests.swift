@@ -571,6 +571,52 @@ final class ProviderAuthStoreTests: XCTestCase {
 
 final class AgentSettingsStoreTests: XCTestCase {
     @MainActor
+    func testStoreCachesModelsInSettingsOrder() async {
+        let settings = AgentHostSettings(
+            defaultModel: nil,
+            defaultThinkingLevel: .off,
+            transport: .auto,
+            compactionEnabled: true,
+            retryEnabled: true
+        )
+        let models = [
+            AgentHostModel(
+                provider: "z-provider",
+                id: "later",
+                name: "Later",
+                contextWindow: 128_000,
+                maxTokens: 16_384,
+                reasoning: true,
+                supportsImages: true
+            ),
+            AgentHostModel(
+                provider: "z-provider",
+                id: "alpha-z",
+                name: "Alpha",
+                contextWindow: 128_000,
+                maxTokens: 16_384,
+                reasoning: true,
+                supportsImages: true
+            ),
+            AgentHostModel(
+                provider: "a-provider",
+                id: "alpha-a",
+                name: "Alpha",
+                contextWindow: 128_000,
+                maxTokens: 16_384,
+                reasoning: true,
+                supportsImages: true
+            ),
+        ]
+        let host = FakeAgentSettingsHost(settings: settings, models: models)
+        let store = AgentSettingsStore(service: host)
+
+        await store.start()
+
+        XCTAssertEqual(store.sortedModels.map(\.id), ["alpha-a", "alpha-z", "later"])
+    }
+
+    @MainActor
     func testStoreLoadsModelsAndPersistsASettingsPatch() async {
         let initial = AgentHostSettings(
             defaultModel: AgentHostDefaultModel(provider: "openai", modelId: "gpt-test"),

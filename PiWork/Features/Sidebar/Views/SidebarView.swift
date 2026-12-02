@@ -60,6 +60,7 @@ struct SidebarView: View {
     var workSessionsByProjectPath: [String: [AgentHostSessionSummary]] = [:]
     var activeSessionIDs: Set<String> = []
     var unreadSessionIDs: Set<String> = []
+    var interruptedSessionIDs: Set<String> = []
     var selectedWorkSidebarItem: WorkSidebarItem?
     var pendingWorkSidebarItem: WorkSidebarItem?
     var onSelectWorkSession: (PiProject, AgentHostSessionSummary) -> Void = { _, _ in }
@@ -101,6 +102,7 @@ struct SidebarView: View {
                                 session: session,
                                 showsActivity: activeSessionIDs.contains(session.id),
                                 showsUnread: unreadSessionIDs.contains(session.id),
+                                showsInterrupted: interruptedSessionIDs.contains(session.id),
                                 showsOpening: pendingChatSessionId == session.id,
                                 isSelected: (pendingChatSessionId ?? selectedChatSessionId) == session.id,
                                 action: {
@@ -165,6 +167,7 @@ struct SidebarView: View {
                                                 session: session,
                                                 showsActivity: activeSessionIDs.contains(session.id),
                                                 showsUnread: unreadSessionIDs.contains(session.id),
+                                                showsInterrupted: interruptedSessionIDs.contains(session.id),
                                                 showsOpening: pendingWorkSidebarItem == .session(
                                                     projectID: project.id,
                                                     sessionID: session.id
@@ -440,6 +443,7 @@ private struct ChatSessionRow: View {
     let session: AgentHostSessionSummary
     let showsActivity: Bool
     let showsUnread: Bool
+    let showsInterrupted: Bool
     let showsOpening: Bool
     let isSelected: Bool
     let action: () -> Void
@@ -461,6 +465,8 @@ private struct ChatSessionRow: View {
                         .accessibilityLabel(Text(L10n.string(
                             showsOpening ? "chat.session_loading" : "chat.tool.running"
                         )))
+                } else if showsInterrupted {
+                    SessionInterruptedIndicator()
                 } else if showsUnread {
                     SessionUnreadDot()
                 }
@@ -594,6 +600,7 @@ private struct WorkSessionRow: View {
     let session: AgentHostSessionSummary
     let showsActivity: Bool
     let showsUnread: Bool
+    let showsInterrupted: Bool
     let showsOpening: Bool
     let isSelected: Bool
     let action: () -> Void
@@ -613,6 +620,8 @@ private struct WorkSessionRow: View {
                         .accessibilityLabel(Text(L10n.string(
                             showsOpening ? "chat.session_loading" : "chat.tool.running"
                         )))
+                } else if showsInterrupted {
+                    SessionInterruptedIndicator()
                 } else if showsUnread {
                     SessionUnreadDot()
                 }
@@ -654,6 +663,18 @@ private struct SessionUnreadDot: View {
             .help(L10n.string("sidebar.session_finished_unread"))
             .accessibilityLabel(Text(L10n.string("sidebar.session_finished_unread")))
             .accessibilityIdentifier("session-unread-dot")
+    }
+}
+
+private struct SessionInterruptedIndicator: View {
+    var body: some View {
+        Image(systemName: "minus.circle.fill")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(Color.primary.opacity(0.32))
+            .frame(width: 14, height: 14)
+            .help(L10n.string("sidebar.session_interrupted"))
+            .accessibilityLabel(Text(L10n.string("sidebar.session_interrupted")))
+            .accessibilityIdentifier("session-interrupted-indicator")
     }
 }
 

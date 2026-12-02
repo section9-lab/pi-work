@@ -615,6 +615,25 @@ final class SidebarHoverActionsTests: XCTestCase {
         XCTAssertTrue(sessionRow.contains(".controlSize(.small)"))
     }
 
+    func testSessionRowsShowInterruptedDashInsteadOfAStaleSpinner() throws {
+        let source = try sidebarSource()
+        let workRow = try XCTUnwrap(
+            source.components(separatedBy: "private struct WorkSessionRow").last?
+                .components(separatedBy: "private struct WorkSessionEmptyState").first
+        )
+        let chatRow = try XCTUnwrap(
+            source.components(separatedBy: "private struct ChatSessionRow").last?
+                .components(separatedBy: "private struct FolderRow").first
+        )
+
+        XCTAssertTrue(source.contains("interruptedSessionIDs.contains(session.id)"))
+        XCTAssertTrue(workRow.contains("let showsInterrupted: Bool"))
+        XCTAssertTrue(workRow.contains("SessionInterruptedIndicator()"))
+        XCTAssertTrue(chatRow.contains("let showsInterrupted: Bool"))
+        XCTAssertTrue(chatRow.contains("SessionInterruptedIndicator()"))
+        XCTAssertTrue(source.contains("Image(systemName: \"minus.circle.fill\")"))
+    }
+
     func testWorkProjectsRevealSessionsOrEmptyStateOnlyWhenExpanded() throws {
         let source = try sidebarSource()
 

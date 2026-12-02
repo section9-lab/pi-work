@@ -1409,17 +1409,22 @@ struct InstalledSkillsScanner: InstalledSkillsScanning {
     }
 
     func scan() throws -> [InstalledSkill] {
-        let roots: [(URL, InstalledSkillSource, Bool)] = [
-            (piSkillsDirectory, .piAgent, true),
-            (sharedSkillsDirectory, .sharedAgents, false)
+        struct Root {
+            let url: URL
+            let source: InstalledSkillSource
+            let includesRootMarkdown: Bool
+        }
+        let roots = [
+            Root(url: piSkillsDirectory, source: .piAgent, includesRootMarkdown: true),
+            Root(url: sharedSkillsDirectory, source: .sharedAgents, includesRootMarkdown: false)
         ]
         var skillsByID: [String: InstalledSkill] = [:]
 
-        for (root, source, includesRootMarkdown) in roots {
+        for root in roots {
             for candidate in try candidates(
-                in: root,
-                source: source,
-                includesRootMarkdown: includesRootMarkdown
+                in: root.url,
+                source: root.source,
+                includesRootMarkdown: root.includesRootMarkdown
             ) {
                 var installation = candidate.installation
                 installation.isEnabled = (try? enablementManager.isEnabled(installation)) ?? true

@@ -3,16 +3,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct AppSettingsView: View {
-    @ObservedObject var agentSettingsStore: AgentSettingsStore
-    @ObservedObject var providerAuthStore: ProviderAuthStore
-    @ObservedObject var installedExtensionsStore: InstalledExtensionsStore
-    @ObservedObject var mcpStore: MCPStore
-    @ObservedObject var computerUseStore: ComputerUseStore
-    @ObservedObject var rtkStore: RTKStore
+    let agentSettingsStore: AgentSettingsStore
+    let providerAuthStore: ProviderAuthStore
+    let installedExtensionsStore: InstalledExtensionsStore
+    let mcpStore: MCPStore
+    let computerUseStore: ComputerUseStore
+    let rtkStore: RTKStore
     @ObservedObject var languageStore: LanguageStore
-    @ObservedObject var updateController: AppUpdateController
-    @ObservedObject var runtimeUpdateController: AgentRuntimeUpdateController
-    @StateObject private var globalInstructionsStore = GlobalAgentInstructionsStore.applicationDefault()
+    let updateController: AppUpdateController
+    let runtimeUpdateController: AgentRuntimeUpdateController
     @ObservedObject private var navigation = AppSettingsNavigation.shared
     private var selection: SettingsDestination? { navigation.selection }
 
@@ -46,13 +45,11 @@ struct AppSettingsView: View {
             }
             .navigationTitle((selection ?? .general).title(language: languageStore.language))
             .frame(minWidth: 436, maxWidth: .infinity, maxHeight: .infinity)
-            .environmentObject(globalInstructionsStore)
         }
         .frame(minWidth: 656, idealWidth: 720, minHeight: 560, idealHeight: 620)
         .task {
             await agentSettingsStore.start()
             await runtimeUpdateController.start()
-            globalInstructionsStore.load()
         }
     }
 }
@@ -84,7 +81,7 @@ struct SettingsSidebar: View {
 }
 
 private struct GlobalAgentInstructionsSettingsView: View {
-    @EnvironmentObject private var store: GlobalAgentInstructionsStore
+    @StateObject private var store = GlobalAgentInstructionsStore.applicationDefault()
 
     var body: some View {
         Form {
@@ -132,6 +129,7 @@ private struct GlobalAgentInstructionsSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .task { store.load() }
     }
 }
 
@@ -372,7 +370,7 @@ private struct AgentGeneralSettingsView: View {
         Section {
             Picker(selection: modelSelection) {
                 Text(L10n.string("settings.agent.default_model.select")).tag("")
-                ForEach(sortedModels) { model in
+                ForEach(store.sortedModels) { model in
                     Text("\(model.name) · \(model.provider)").tag(modelKey(model))
                 }
             } label: {
@@ -454,14 +452,6 @@ private struct AgentGeneralSettingsView: View {
         } footer: {
             Text(L10n.string("settings.agent.connection.subtitle"))
             Text(L10n.string("settings.agent.changes_apply"))
-        }
-    }
-
-    private var sortedModels: [AgentHostModel] {
-        store.models.sorted { lhs, rhs in
-            let nameOrder = lhs.name.localizedStandardCompare(rhs.name)
-            if nameOrder != .orderedSame { return nameOrder == .orderedAscending }
-            return lhs.provider.localizedStandardCompare(rhs.provider) == .orderedAscending
         }
     }
 

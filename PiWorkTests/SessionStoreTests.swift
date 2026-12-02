@@ -1016,7 +1016,12 @@ final class SessionStoreTests: XCTestCase {
         await fixture.store.stop()
     }
 
-    private typealias HistoryFixture = (store: SessionStore, window: NSWindow, scroll: NSScrollView, observer: TranscriptUserScrollObserverView)
+    private struct HistoryFixture {
+        let store: SessionStore
+        let window: NSWindow
+        let scroll: NSScrollView
+        let observer: TranscriptUserScrollObserverView
+    }
 
     private func historyConversation(host: FakeAgentHost) async throws -> HistoryFixture {
         let store = SessionStore(service: host)
@@ -1041,7 +1046,9 @@ final class SessionStoreTests: XCTestCase {
                let height = scroll.documentView?.bounds.height, height > 1000 {
                 stableFrames = abs(height - previousHeight) < 1 ? stableFrames + 1 : 0
                 previousHeight = height
-                if stableFrames >= 3 { return (store, window, scroll, observer) }
+                if stableFrames >= 3 {
+                    return HistoryFixture(store: store, window: window, scroll: scroll, observer: observer)
+                }
             }
             try await Task.sleep(nanoseconds: 30_000_000)
         }

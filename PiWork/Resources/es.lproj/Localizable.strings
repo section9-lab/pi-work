@@ -325,6 +325,7 @@
 "sidebar.export_html_report" = "Exportar informe HTML";
 "sidebar.delete_session" = "Eliminar sesión";
 "sidebar.session_finished_unread" = "Terminado · sin revisar";
+"sidebar.session_interrupted" = "La última ejecución se interrumpió";
 "sidebar.add_mac_folder" = "Añadir carpeta del Mac";
 "sidebar.remove_project" = "Eliminar proyecto";
 "sidebar.remove_project_title" = "¿Eliminar %@?";

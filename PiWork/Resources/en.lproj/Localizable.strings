@@ -325,6 +325,7 @@
 "sidebar.export_html_report" = "Export HTML Report";
 "sidebar.delete_session" = "Delete Session";
 "sidebar.session_finished_unread" = "Finished — not viewed yet";
+"sidebar.session_interrupted" = "Last run was interrupted";
 "sidebar.remove_project" = "Remove Project";
 "sidebar.remove_project_title" = "Remove %@?";
 "sidebar.remove_project_action" = "Remove Project and Delete Sessions";

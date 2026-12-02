@@ -46,6 +46,16 @@ Store request and single merge. Responses are checked against session, revision
 and cursor; shutdown/removal cancels outstanding loads. Background failures keep
 current history intact and allow an explicit retry.
 
+Session switches keep an in-memory anchor snapshot per conversation: the first
+visible message ID, its viewport offset, and whether the reader was at the
+tail. A snapshot is recorded only after the presentation has settled, so the
+transient top-of-document frame is never persisted. Returning to a session
+re-centres the bounded window around that message and restores the offset;
+returning to a session that was at the tail, or whose snapshot is older than
+five minutes, lands on the latest message. The presentation task cancels the
+previous session's scroll and restore tasks before touching state, which keeps
+the two phases from fighting each other.
+
 ## Verification
 
 `TranscriptPresentationTests`, `TranscriptIntegrationTests`, navigation tests and

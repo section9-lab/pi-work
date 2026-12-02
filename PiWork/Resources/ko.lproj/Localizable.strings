@@ -325,6 +325,7 @@
 "sidebar.export_html_report" = "HTML 보고서 내보내기";
 "sidebar.delete_session" = "세션 삭제";
 "sidebar.session_finished_unread" = "완료됨 · 아직 보지 않음";
+"sidebar.session_interrupted" = "마지막 실행이 중단되었습니다";
 "sidebar.remove_project" = "프로젝트 제거";
 "sidebar.remove_project_title" = "%@을(를) 제거할까요?";
 "sidebar.remove_project_action" = "프로젝트 제거 및 세션 삭제";

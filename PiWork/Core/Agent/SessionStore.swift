@@ -170,6 +170,10 @@ struct SessionRecord: Equatable, Identifiable {
     var recoveredInputs: [AgentHostQueuedInput] = []
     var compaction: AgentHostCompaction?
     var attachmentState: SessionAttachmentState = .attached
+    /// True when the last turn stopped without closing every running row (Host
+    /// exit, app crash, explicit stop). Sidebar rows use it to replace the
+    /// activity spinner with a neutral dash.
+    var lastRunWasInterrupted = false
 }
 
 enum SessionStoreEffect: Equatable {
@@ -438,6 +442,15 @@ struct SessionStoreReducer {
             guard case .tool(let tool) = part else { return nil }
             return tool
         }
+        // A snapshot can only contain a synthetic `.cancelled` tool when its
+        // call had no persisted result. That is the on-disk evidence of a turn
+        // the Host stopped before it could finish.
+        let lastRunWasInterrupted = snapshot.state != .running && transcript.contains { message in
+            message.parts.contains { part in
+                guard case .tool(let tool) = part else { return false }
+                return tool.state == .cancelled
+            }
+        }
         return SessionRecord(
             descriptor: snapshot.session,
             profile: profile,
@@ -468,7 +481,8 @@ struct SessionStoreReducer {
                 extensionWidgets: snapshot.extensionWidgets ?? [:]
             ),
             queuedInputs: snapshot.queuedInputs ?? [],
-            compaction: snapshot.compaction
+            compaction: snapshot.compaction,
+            lastRunWasInterrupted: lastRunWasInterrupted
         )
     }
 
@@ -623,6 +637,7 @@ struct SessionStoreReducer {
             )
             effects.append(.renameSession(sessionId: sessionId, title: title))
         }
+        record.lastRunWasInterrupted = false
         records[sessionId] = record
         return effects
     }
@@ -638,6 +653,7 @@ struct SessionStoreReducer {
     mutating func promptCompleted(sessionId: String, turnId: String) {
         guard var record = records[sessionId], record.activeTurnId == turnId else { return }
         record.settledTurnIds.insert(turnId)
+        record.lastRunWasInterrupted = hasUnfinishedWork(in: record)
         finishUnfinishedTools(in: &record, state: .cancelled)
         finishUnfinishedThinking(in: &record)
         record.runState = .idle
@@ -649,9 +665,15 @@ struct SessionStoreReducer {
     mutating func promptFailed(sessionId: String, turnId: String, message: String) {
         guard var record = records[sessionId], record.activeTurnId == turnId else { return }
         record.settledTurnIds.insert(turnId)
+        // A failed turn is a terminal boundary too. Leaving running rows open
+        // would keep their spinner alive after the Host stopped responding.
+        record.lastRunWasInterrupted = true
+        finishUnfinishedTools(in: &record, state: .cancelled)
+        finishUnfinishedThinking(in: &record)
         record.compaction = nil
         record.runState = .failed
         record.activeTurnId = nil
+        record.pendingApprovals = []
         record.errorMessage = message
         records[sessionId] = record
     }
@@ -847,6 +869,7 @@ struct SessionStoreReducer {
                 record.runState = .running
                 record.activeTurnId = payload.turnId
             } else {
+                record.lastRunWasInterrupted = hasUnfinishedWork(in: record)
                 finishUnfinishedTools(in: &record, state: .cancelled)
                 finishUnfinishedThinking(in: &record)
                 record.runState = .idle
@@ -977,6 +1000,7 @@ struct SessionStoreReducer {
             replaceOrAppend(tool, in: &record.tools)
             replaceOrAppend(tool, turnId: payload.turnId, timestamp: timestamp, in: &record.transcript)
         case .sessionError(let payload):
+            record.lastRunWasInterrupted = true
             finishUnfinishedTools(
                 in: &record,
                 state: .completed,
@@ -1350,6 +1374,18 @@ struct SessionStoreReducer {
                 guard case .tool(let tool) = record.transcript[messageIndex].parts[partIndex],
                       tool.id == toolCallId else { continue }
                 record.transcript[messageIndex].parts[partIndex] = .tool(transform(tool))
+            }
+        }
+    }
+
+    private func hasUnfinishedWork(in record: SessionRecord) -> Bool {
+        if record.tools.contains(where: { !$0.state.isTerminal }) {
+            return true
+        }
+        return record.transcript.contains { message in
+            message.parts.contains { part in
+                guard case .thinking(let thinking) = part else { return false }
+                return thinking.state == .running
             }
         }
     }

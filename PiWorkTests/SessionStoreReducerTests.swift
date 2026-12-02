@@ -225,6 +225,115 @@ final class SessionStoreReducerTests: XCTestCase {
         XCTAssertEqual(reducer.records["session-one"]?.errorMessage, "Request failed")
     }
 
+    func testFailedPromptCancelsUnfinishedToolAndThinking() throws {
+        var reducer = SessionStoreReducer()
+        reducer.apply(
+            snapshot: makeSnapshot(sessionId: "session-one"),
+            profile: .work,
+            sessionDirectory: nil
+        )
+        _ = reducer.submitPrompt(
+            sessionId: "session-one",
+            turnId: "turn-one",
+            text: "Hello",
+            timestamp: "2026-08-09T00:00:00.000Z"
+        )
+        _ = reducer.receive(
+            .sessionToolStarted(
+                AgentHostSessionToolStartedPayload(
+                    sessionId: "session-one",
+                    sequence: 1,
+                    turnId: "turn-one",
+                    toolCallId: "tool-one",
+                    toolName: "bash",
+                    summary: "bun test"
+                )
+            ),
+            timestamp: "2026-08-09T00:00:01.000Z"
+        )
+        for event in [
+            assistantContent(
+                sequence: 2,
+                generationIndex: 0,
+                phase: .start,
+                contentType: .thinking,
+                contentIndex: 0
+            ),
+            assistantContent(
+                sequence: 3,
+                generationIndex: 0,
+                phase: .delta,
+                contentType: .thinking,
+                contentIndex: 0,
+                delta: "Still working"
+            )
+        ] {
+            _ = reducer.receive(event, timestamp: "2026-08-09T00:00:02.000Z")
+        }
+
+        reducer.promptFailed(
+            sessionId: "session-one",
+            turnId: "turn-one",
+            message: "Host exited"
+        )
+
+        let record = try XCTUnwrap(reducer.records["session-one"])
+        XCTAssertEqual(record.runState, .failed)
+        XCTAssertTrue(record.lastRunWasInterrupted)
+        XCTAssertNil(record.activeTurnId)
+        XCTAssertEqual(record.pendingApprovals, [])
+        let tool = try XCTUnwrap(record.tools.first)
+        XCTAssertEqual(tool.state, .cancelled)
+
+        let thinkingParts = record.transcript
+            .flatMap(\.parts)
+            .compactMap { part -> SessionThinkingRecord? in
+                guard case .thinking(let thinking) = part else { return nil }
+                return thinking
+            }
+        let thinking = try XCTUnwrap(thinkingParts.first)
+        XCTAssertEqual(thinking.state, .completed)
+
+        _ = reducer.submitPrompt(
+            sessionId: "session-one",
+            turnId: "turn-two",
+            text: "Retry",
+            timestamp: "2026-08-09T00:00:03.000Z"
+        )
+        XCTAssertFalse(reducer.records["session-one"]?.lastRunWasInterrupted ?? true)
+    }
+
+    func testSnapshotInfersAnInterruptedRunFromAnUnfinishedTool() throws {
+        let messages = [
+            AgentHostSessionMessage(
+                id: "assistant-with-tool",
+                role: .assistant,
+                content: [
+                    .toolCall(id: "tool-one", name: "bash", argumentsSummary: "bun test")
+                ],
+                timestamp: "2026-08-09T00:00:01.000Z",
+                provider: nil,
+                model: nil,
+                stopReason: nil,
+                errorMessage: nil,
+                toolCallId: nil,
+                toolName: nil,
+                isError: nil
+            )
+        ]
+
+        var reducer = SessionStoreReducer()
+        reducer.apply(
+            snapshot: makeSnapshot(sessionId: "session-one", messages: messages),
+            profile: .work,
+            sessionDirectory: nil
+        )
+
+        let record = try XCTUnwrap(reducer.records["session-one"])
+        XCTAssertTrue(record.lastRunWasInterrupted)
+        XCTAssertEqual(record.tools.first?.state, .cancelled)
+    }
+
     func testSettledTurnEventsCannotReplaceASubsequentTurn() {
         var reducer = SessionStoreReducer()
         reducer.apply(snapshot: makeSnapshot(sessionId: "session-one"), profile: .chat, sessionDirectory: nil)
@@ -952,6 +1061,7 @@ final class SessionStoreReducerTests: XCTestCase {
 
         let tool = try XCTUnwrap(reducer.records["session-one"]?.tools.first)
         XCTAssertEqual(tool.state, .cancelled)
+        XCTAssertTrue(reducer.records["session-one"]?.lastRunWasInterrupted == true)
         XCTAssertNil(tool.approval)
     }
 

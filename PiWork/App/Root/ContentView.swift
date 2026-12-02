@@ -112,6 +112,7 @@ struct ContentView: View {
                 workSessionsByProjectPath: sessionStore.workSessionsByProjectPath,
                 activeSessionIDs: activeSessionIDs,
                 unreadSessionIDs: unreadState.unreadSessionIDs,
+                interruptedSessionIDs: interruptedSessionIDs,
                 selectedWorkSidebarItem: workSession.sidebarItem,
                 pendingWorkSidebarItem: pendingWorkSidebarItem,
                 onSelectWorkSession: openWorkSession,
@@ -167,6 +168,16 @@ struct ContentView: View {
         Set(
             sessionStore.records.values.compactMap { record in
                 record.runState.showsSidebarActivity ? record.id : nil
+            }
+        )
+    }
+
+    private var interruptedSessionIDs: Set<String> {
+        Set(
+            sessionStore.records.values.compactMap { record in
+                record.lastRunWasInterrupted && !record.runState.showsSidebarActivity
+                    ? record.id
+                    : nil
             }
         )
     }

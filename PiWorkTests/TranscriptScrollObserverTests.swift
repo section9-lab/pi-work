@@ -4,6 +4,29 @@ import XCTest
 
 @MainActor
 final class TranscriptScrollObserverTests: XCTestCase {
+    func testTailScrollOnlyStartsWhenTheTailLeavesTheViewport() {
+        XCTAssertFalse(TranscriptScrollPresentation.needsTailScroll(
+            bottomY: 400, viewportHeight: 400, threshold: 72,
+            isFollowing: true, isAdjusting: false
+        ), "A jump that already landed must not schedule another one")
+        XCTAssertTrue(TranscriptScrollPresentation.needsTailScroll(
+            bottomY: 520, viewportHeight: 400, threshold: 72,
+            isFollowing: true, isAdjusting: false
+        ))
+        XCTAssertTrue(TranscriptScrollPresentation.needsTailScroll(
+            bottomY: 480, viewportHeight: 400, threshold: 72,
+            isFollowing: true, isAdjusting: false
+        ), "Content just below the fold still needs a jump")
+        XCTAssertFalse(TranscriptScrollPresentation.needsTailScroll(
+            bottomY: 520, viewportHeight: 400, threshold: 72,
+            isFollowing: false, isAdjusting: false
+        ), "A reader who scrolled away must not be pulled back")
+        XCTAssertFalse(TranscriptScrollPresentation.needsTailScroll(
+            bottomY: 520, viewportHeight: 400, threshold: 72,
+            isFollowing: true, isAdjusting: true
+        ), "A jump in flight owns the viewport")
+    }
+
     func testRowVisibilityIncludesOneViewportOfBuffer() {
         XCTAssertTrue(TranscriptViewport.isFrameVisible(
             CGRect(x: 0, y: 100, width: 300, height: 400),
@@ -228,7 +251,13 @@ final class TranscriptScrollObserverTests: XCTestCase {
         XCTAssertEqual(userScrolls, 0)
     }
 
-    private func makeFixture() -> (window: NSWindow, scroll: NSScrollView, observer: TranscriptUserScrollObserverView) {
+    private struct Fixture {
+        let window: NSWindow
+        let scroll: NSScrollView
+        let observer: TranscriptUserScrollObserverView
+    }
+
+    private func makeFixture() -> Fixture {
         let scroll = NSScrollView(frame: CGRect(x: 0, y: 0, width: 800, height: 400))
         scroll.hasVerticalScroller = false
         scroll.verticalScroller = nil
@@ -240,7 +269,7 @@ final class TranscriptScrollObserverTests: XCTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = scroll
         window.orderFront(nil)
-        return (window, scroll, observer)
+        return Fixture(window: window, scroll: scroll, observer: observer)
     }
 }
 

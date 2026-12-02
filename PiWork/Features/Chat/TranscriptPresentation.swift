@@ -7,6 +7,24 @@ struct TranscriptRowSourceSpan: Equatable {
     var isGrouped: Bool { firstID != lastID }
 }
 
+/// One canonical visible-source projection for the transcript cache and for
+/// session scroll restoration. Both must agree on membership, otherwise a
+/// saved anchor can point at a row the restored window does not contain.
+enum TranscriptSourceProjection {
+    static func visibleMessages(
+        in record: SessionRecord,
+        streamingID: String?
+    ) -> [SessionTranscriptMessage] {
+        record.transcript.filter { message in
+            PiChatMessage.hasVisibleContent(
+                parts: message.parts,
+                hasCompaction: message.compaction != nil,
+                isStreaming: message.id == streamingID
+            )
+        }
+    }
+}
+
 /// One bounded projection per conversation surface. Content-only updates retain
 /// membership/IDs; a row-owned observer supplies the growing reply independently.
 /// Navigation reuses the filtered source, not another full scan of Markdown text.
@@ -50,10 +68,10 @@ final class TranscriptPresentationCache: ObservableObject {
             count: record.transcript.count, executing: record.isExecutingTurn, turnID: record.activeTurnId)
         if sourceKey != key {
             streamingID = record.streamingTranscriptMessageID
-            visibleSource = record.transcript.filter { message in
-                PiChatMessage.hasVisibleContent(parts: message.parts,
-                    hasCompaction: message.compaction != nil, isStreaming: message.id == streamingID)
-            }
+            visibleSource = TranscriptSourceProjection.visibleMessages(
+                in: record,
+                streamingID: streamingID
+            )
             sourceIDs = visibleSource.map(\.id)
             sourceKey = key; windowKey = nil; window = nil
         }

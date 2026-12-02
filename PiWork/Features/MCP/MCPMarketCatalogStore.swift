@@ -15,7 +15,12 @@ final class MCPMarketCatalogStore: ObservableObject {
     private var failedContinuation = false
     private var consumedCursors = Set<String>()
     private var identityAttempts: [String: Date] = [:]
-    private var browseCache: (items: [MCPMarketPreset], cursor: String?, date: Date)?
+    private struct BrowseCache {
+        let items: [MCPMarketPreset]
+        let cursor: String?
+        let date: Date
+    }
+    private var browseCache: BrowseCache?
 
     init(client: any MCPRegistryLoading = MCPRegistryClient()) { self.client = client }
 
@@ -47,7 +52,7 @@ final class MCPMarketCatalogStore: ObservableObject {
             nextCursor = page.nextCursor
             isCached = page.isCached
             remember(page.items)
-            if query.isEmpty, !page.isCached { browseCache = (items, nextCursor, Date()) }
+            if query.isEmpty, !page.isCached { browseCache = BrowseCache(items: items, cursor: nextCursor, date: Date()) }
         } catch {
             guard requestID == id, !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
@@ -70,7 +75,7 @@ final class MCPMarketCatalogStore: ObservableObject {
             nextCursor = page.nextCursor.flatMap { consumedCursors.contains($0) ? nil : $0 }
             isCached = page.isCached
             remember(page.items)
-            if query.isEmpty, !page.isCached { browseCache = (items, nextCursor, Date()) }
+            if query.isEmpty, !page.isCached { browseCache = BrowseCache(items: items, cursor: nextCursor, date: Date()) }
         } catch {
             guard requestID == id, !Task.isCancelled else { return }
             errorMessage = error.localizedDescription

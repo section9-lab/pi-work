@@ -761,6 +761,7 @@ final class ProviderAuthStore: ObservableObject {
 final class AgentSettingsStore: ObservableObject {
     @Published private(set) var settings: AgentHostSettings?
     @Published private(set) var models: [AgentHostModel] = []
+    private(set) var sortedModels: [AgentHostModel] = []
     @Published private(set) var isLoading = false
     @Published private(set) var isSaving = false
     @Published private(set) var errorMessage: String?
@@ -778,8 +779,15 @@ final class AgentSettingsStore: ObservableObject {
         do {
             async let loadedSettings = service.getAgentSettings(requestID: UUID().uuidString)
             async let loadedModels = service.listModels(requestID: UUID().uuidString)
-            settings = try await loadedSettings
-            models = try await loadedModels
+            let settingsValue = try await loadedSettings
+            let modelsValue = try await loadedModels
+            settings = settingsValue
+            models = modelsValue
+            sortedModels = modelsValue.sorted { lhs, rhs in
+                let nameOrder = lhs.name.localizedStandardCompare(rhs.name)
+                if nameOrder != .orderedSame { return nameOrder == .orderedAscending }
+                return lhs.provider.localizedStandardCompare(rhs.provider) == .orderedAscending
+            }
             errorMessage = nil
         } catch {
             errorMessage = String(describing: error)

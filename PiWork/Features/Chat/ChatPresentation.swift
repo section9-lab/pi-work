@@ -747,6 +747,24 @@ enum TranscriptScrollPresentation {
             isPaused: isNearBottom ? false : current.isPaused
         )
     }
+
+    /// A follow scroll is only worth starting when the tail has actually left the
+    /// viewport. Re-arming on every preference change kept whole-window layout
+    /// running after a jump had already landed; see `docs/chat-performance-gaps.md`.
+    static func needsTailScroll(
+        bottomY: CGFloat,
+        viewportHeight: CGFloat,
+        threshold: CGFloat,
+        isFollowing: Bool,
+        isAdjusting: Bool
+    ) -> Bool {
+        guard isFollowing, !isAdjusting else { return false }
+        return !isNearBottom(
+            bottomY: bottomY,
+            viewportHeight: viewportHeight,
+            threshold: threshold
+        )
+    }
 }
 
 struct PiModelOption: Identifiable, Equatable {
