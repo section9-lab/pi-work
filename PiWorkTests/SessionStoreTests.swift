@@ -2045,14 +2045,17 @@ final class SessionStoreTests: XCTestCase {
 
         var workspaceUpdates = 0
         var changedSessions: [Set<String>] = []
+        var workspaceRecordUpdates: [Set<String>] = []
         let workspaceSubscription = store.objectWillChange.sink { workspaceUpdates += 1 }
         let recordSubscription = store.recordUpdates.sink { changedSessions.append($0) }
+        let workspaceRecordSubscription = store.workspaceUpdates.sink { workspaceRecordUpdates.append($0) }
         await host.emit(.sessionMessageDelta(.init(
             sessionId: "session-one", sequence: 2, turnId: "turn-one", delta: "partial"
         )))
         try await waitUntil { store.records["session-one"]?.lastSequence == 2 }
 
         XCTAssertEqual(workspaceUpdates, 0)
+        XCTAssertEqual(workspaceRecordUpdates, [])
         XCTAssertEqual(changedSessions, [["session-one"]])
         XCTAssertEqual(store.records["session-one"]?.messages.last?.content, [.text("partial")])
         await host.emit(.sessionStateChanged(.init(
@@ -2060,8 +2063,10 @@ final class SessionStoreTests: XCTestCase {
         )))
         try await waitUntil { store.records["session-one"]?.lastSequence == 3 }
         XCTAssertEqual(workspaceUpdates, 1)
+        XCTAssertEqual(workspaceRecordUpdates, [["session-one"]])
         workspaceSubscription.cancel()
         recordSubscription.cancel()
+        workspaceRecordSubscription.cancel()
         await store.stop()
     }
 

@@ -94,6 +94,7 @@ struct SidebarView: View {
                             onSelectCustomDestination(nil)
                             onNewSession()
                         }
+                        .equatable()
                     }
 
                     Section {
@@ -113,6 +114,7 @@ struct SidebarView: View {
                                 },
                                 onDelete: { onDeleteChatSession(session) }
                             )
+                            .equatable()
                         }
                     } header: {
                         SectionLabel(L10n.string("sidebar.history"))
@@ -157,6 +159,7 @@ struct SidebarView: View {
                                     },
                                     onDelete: { onDeleteWorkProject(project) }
                                 )
+                                .equatable()
 
                                 if isExpanded {
                                     if sessions.isEmpty {
@@ -183,6 +186,7 @@ struct SidebarView: View {
                                                 },
                                                 onDelete: { onDeleteWorkSession(project, session) }
                                             )
+                                            .equatable()
                                         }
                                         if sessionList.canToggle {
                                             WorkSessionListToggleRow(
@@ -191,6 +195,7 @@ struct SidebarView: View {
                                                 hiddenCount: sessionList.hiddenCount,
                                                 action: { sessionListDisclosureState.toggle(project.id) }
                                             )
+                                            .equatable()
                                         }
                                     }
                                 }
@@ -240,6 +245,7 @@ struct SidebarView: View {
             selectedCustomDestination = destination
             onSelectCustomDestination(destination)
         }
+        .equatable()
     }
 
     private func toggleProject(_ projectID: UUID) {
@@ -392,11 +398,15 @@ private struct SegmentedTabIndicator: View, Equatable {
     }
 }
 
-private struct NavRow: View {
+private struct NavRow: View, Equatable {
     let icon: String
     let title: String
     let isSelected: Bool
     let action: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.icon == rhs.icon && lhs.title == rhs.title && lhs.isSelected == rhs.isSelected
+    }
 
     var body: some View {
         Button(action: action) {
@@ -439,7 +449,7 @@ private struct SectionLabel: View {
     }
 }
 
-private struct ChatSessionRow: View {
+private struct ChatSessionRow: View, Equatable {
     let session: AgentHostSessionSummary
     let showsActivity: Bool
     let showsUnread: Bool
@@ -448,6 +458,15 @@ private struct ChatSessionRow: View {
     let isSelected: Bool
     let action: () -> Void
     let onDelete: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.session == rhs.session
+            && lhs.showsActivity == rhs.showsActivity
+            && lhs.showsUnread == rhs.showsUnread
+            && lhs.showsInterrupted == rhs.showsInterrupted
+            && lhs.showsOpening == rhs.showsOpening
+            && lhs.isSelected == rhs.isSelected
+    }
 
     var body: some View {
         Button(action: action) {
@@ -491,13 +510,17 @@ private struct ChatSessionRow: View {
     }
 }
 
-private struct FolderRow: View {
+private struct FolderRow: View, Equatable {
     let project: PiProject
     let isSelected: Bool
     let isExpanded: Bool
     let onToggle: () -> Void
     let onNewSession: () -> Void
     let onDelete: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.project == rhs.project && lhs.isSelected == rhs.isSelected && lhs.isExpanded == rhs.isExpanded
+    }
     @State private var isHovering = false
     @State private var isDeleteConfirmationPresented = false
 
@@ -596,7 +619,7 @@ private struct FolderRow: View {
     }
 }
 
-private struct WorkSessionRow: View {
+private struct WorkSessionRow: View, Equatable {
     let session: AgentHostSessionSummary
     let showsActivity: Bool
     let showsUnread: Bool
@@ -605,6 +628,15 @@ private struct WorkSessionRow: View {
     let isSelected: Bool
     let action: () -> Void
     let onDelete: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.session == rhs.session
+            && lhs.showsActivity == rhs.showsActivity
+            && lhs.showsUnread == rhs.showsUnread
+            && lhs.showsInterrupted == rhs.showsInterrupted
+            && lhs.showsOpening == rhs.showsOpening
+            && lhs.isSelected == rhs.isSelected
+    }
 
     var body: some View {
         Button(action: action) {
@@ -740,11 +772,15 @@ private struct SessionContextMenuFocusModifier: ViewModifier {
     }
 }
 
-private struct WorkSessionListToggleRow: View {
+private struct WorkSessionListToggleRow: View, Equatable {
     let projectID: UUID
     let isExpanded: Bool
     let hiddenCount: Int
     let action: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.projectID == rhs.projectID && lhs.isExpanded == rhs.isExpanded && lhs.hiddenCount == rhs.hiddenCount
+    }
 
     var body: some View {
         Button(action: action) {

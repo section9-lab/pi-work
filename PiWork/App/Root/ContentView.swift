@@ -64,14 +64,16 @@ struct ContentView: View {
                         .id(project.path)
                 }
             }
-            .onReceive(sessionStore.recordUpdates) { changedIDs in
+            .onReceive(sessionStore.workspaceUpdates) { changedIDs in
                 for id in changedIDs where sessionStore.records[id]?.runState == .running {
                     composerDrafts.acceptSubmission(sessionID: id)
                 }
-                unreadState.update(
+                var next = unreadState
+                next.update(
                     activeSessionIDs: runningSessionIDs,
                     visibleSessionID: visibleSessionID
                 )
+                if next != unreadState { unreadState = next }
             }
             .onChange(of: visibleSessionID) { sessionID in
                 if let sessionID { unreadState.markViewed(sessionID) }

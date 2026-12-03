@@ -1749,6 +1749,7 @@ final class SessionStore: ObservableObject {
     private(set) var records: [String: SessionRecord] = [:]
     private let recordsSubject = CurrentValueSubject<[String: SessionRecord], Never>([:])
     private let recordUpdatesSubject = PassthroughSubject<Set<String>, Never>()
+    private let workspaceUpdatesSubject = PassthroughSubject<Set<String>, Never>()
     private let transcriptUpdatesSubject = PassthroughSubject<SessionTranscriptUpdate, Never>()
     private var pendingTextUpdates: [String: Set<String>] = [:]
     private var pendingStructuralUpdates: Set<String> = []
@@ -1774,6 +1775,11 @@ final class SessionStore: ObservableObject {
     }
     var recordUpdates: AnyPublisher<Set<String>, Never> {
         recordUpdatesSubject.eraseToAnyPublisher()
+    }
+    /// Sessions whose workspace-visible state changed: run state, descriptor,
+    /// or an explicit store operation. Content-only streaming deltas are absent.
+    var workspaceUpdates: AnyPublisher<Set<String>, Never> {
+        workspaceUpdatesSubject.eraseToAnyPublisher()
     }
     @Published private(set) var chatSessions: [AgentHostSessionSummary] = []
     @Published private(set) var workSessionsByProjectPath: [String: [AgentHostSessionSummary]] = [:]
@@ -3325,6 +3331,7 @@ final class SessionStore: ObservableObject {
         }
         if workspaceChanged { objectWillChange.send() }
         records = next
+        if workspaceChanged { workspaceUpdatesSubject.send(Set(changedIDs)) }
         #if DEBUG || TRANSCRIPT_ACCEPTANCE
         for id in changedIDs {
             SessionStoreDiagnostics.shared.recordPublished(
