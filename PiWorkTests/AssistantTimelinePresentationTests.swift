@@ -633,10 +633,18 @@ final class AssistantTimelinePresentationTests: XCTestCase {
         let thinkingStart = try XCTUnwrap(source.range(of: "private struct AssistantThinkingView"))
         let toolGroupStart = try XCTUnwrap(source.range(of: "private struct AssistantToolGroupView"))
         let thinkingSource = String(source[thinkingStart.lowerBound..<toolGroupStart.lowerBound])
-        XCTAssertTrue(thinkingSource.contains("Text(thinkingMarkdown)"))
-        XCTAssertTrue(thinkingSource.contains("inlineOnlyPreservingWhitespace"))
+        XCTAssertTrue(thinkingSource.contains("Text(reveal.displayed)"))
+        XCTAssertTrue(thinkingSource.contains("ThinkingRevealPresentation"))
+        let revealSource = try String(
+            contentsOf: repositoryRoot.appendingPathComponent(
+                "PiWork/Features/Chat/StreamingReveal.swift"
+            ),
+            encoding: .utf8
+        )
+        XCTAssertTrue(revealSource.contains("inlineOnlyPreservingWhitespace"))
         // Reasoning arrives as light markdown, but block syntax would restructure
-        // the paragraphs while the model is still streaming them.
+        // the paragraphs while the model is still streaming them. The reveal
+        // shows a parsed attributed prefix, not a second Markdown document.
         XCTAssertFalse(thinkingSource.contains("Text(verbatim: thinking.text)"))
         XCTAssertFalse(thinkingSource.contains("Markdown("))
         XCTAssertFalse(thinkingSource.contains(".transition("))
