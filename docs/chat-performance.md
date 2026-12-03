@@ -32,3 +32,8 @@ Regression coverage lives in `SessionStoreTests`, `SessionStoreReducerTests`, `A
 For energy comparisons, use the same transcript/model and compare CPU time during sustained generation, then after completion, with the window both visible and hidden. Include a background session, expanded history, long Markdown/code blocks, manual scrolling, approval, stop/error and navigation during generation. Do not infer a battery-life improvement solely from fewer UI publications; profile the built app on the same workload.
 
 The industry checklist this implementation is measured against, the four costs the benchmarks above do not cover (interactive scrolling, per-event hit testing, eager whole-window layout, settings observation) and the ad-hoc probes used to measure them are in [`chat-performance-gaps.md`](chat-performance-gaps.md).
+
+Sidebar (project/session list) scroll cost is tracked separately in
+[`sidebar-scroll-performance.md`](sidebar-scroll-performance.md): 0.1.59 removed
+content-delta invalidation, but per-row `List`/SwiftUI rendering and the macOS 26
+glass backdrop were never measured or gated.
