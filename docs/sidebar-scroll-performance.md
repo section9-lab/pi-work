@@ -78,6 +78,53 @@ defaults read /Applications/PiWork.app/Contents/Info CFBundleShortVersionString
 
 0.1.59 的验证是 165 个选中单元测试，`docs/releases/0.1.59.md` 自己也写了：全量 XCTest 仍有一个既存的滚动时序测试失败。仓库目前没有“侧边栏滚动 10 秒 / 50 个项目行”的 CPU 或帧率门禁；`scripts/benchmark-*` 也不覆盖 Sidebar。没有门禁，回归只能靠手感发现。
 
+## 2026-12-03 实测：根因是每个 cell 的自定义 SwiftUI 行，不是重建
+
+方法：Debug 构建里用 `NSHostingView` 承载真实的 `SidebarView`，放进 `NSWindow`，
+找到内部 List 的 `NSScrollView`，滚 60 步、每步 40pt。前面加 20 步预热，统计
+`RUSAGE_SELF` CPU 时间、单步最大 wall time。每个方法单独跑一个测试进程，避免上一个
+测试留下的布局/合成任务污染下一次测量。
+
+| 场景 | 行数 | 60 步 CPU | 相对 plain List |
+|---|---:|---:|---:|
+| 纯 `Text` List | 60 | 80 ms | 1.0× |
+| 纯 `Text` List | 200 | 74 ms | 1.0× |
+| 自定义 `Button` + HStack + SF Symbol | 60 | 194 ms | 2.4× |
+| 上述 + per-row `confirmationDialog` | 60 | 243 ms | 3.0× |
+| 真实 Chat Session 侧边栏 | 200 | 189 ms | 2.6× |
+| 真实 Work 项目侧边栏（优化前） | 60 | 323 ms | 4.0× |
+| 真实 Work 项目侧边栏（优化后） | 60 | 218 ms | 2.7× |
+
+“优化后”指实验里做了这几件事（尚未进入安装包）：
+
+- 去掉每行 `RoundedInteractionButtonStyle`（3 个 `AnyShape` + scale + animation）、
+  改用 `.buttonStyle(.plain)` + 只在选中时画一个具体 shape；
+- 去掉每行 `.compositingGroup()`；
+- 把项目删除的 `confirmationDialog` 从每个 `FolderRow` 提升到 Sidebar 顶层一个实例；
+- 项目行的“新建会话”按钮只在 hover 时进入视图树，而不是 opacity 0 常驻。
+
+行 body 计数（DEBUG 计数器，60 步滚动）：
+
+```text
+nav=1  chat=79  folder=0  work=0
+```
+
+也就是 60 次滚动只求值了约 80 次 `ChatSessionRow.body`（≈1.3 次/步），**不是所有可见行
+每步重建**。因此剩余成本不在 SwiftUI 的 body/invalidation，而在 List 复用 cell 时
+建立 hosting view、布局和绘制这些自定义行。
+
+一个对照很关键：纯 `Text` 的 60 行是 80 ms，换成 `Button + HStack + SF Symbol`
+就变成 194 ms；项目行再加上 per-row dialog、第二个 hover Button 和旧的
+`RoundedInteractionButtonStyle` 后变成 323 ms。这解释了为什么“项目列表”比
+“Session 列表”更卡：不是项目数据更多，而是每个项目行的控件/呈现修饰更多。
+
+### 与真实 App 的差距
+
+测试是 offscreen `NSHostingView`，没有 WindowServer/玻璃背景合成；绝对毫秒比真实 App
+低，单步 wall time 也受调度影响。可用的是**同一进程内的相对比例**和 CPU 时间。
+真实 App 还要叠加 macOS 26 的 `NSGlassEffectView`，所以 3–4 倍于 plain List 的
+成本足以让 120Hz 滚动掉帧（8.3 ms 预算）。
+
 ## 本机采样证据（有限）
 
 2026-12-03 19:29，Release 0.1.59，5 秒 `sample`（符号被 strip）：
