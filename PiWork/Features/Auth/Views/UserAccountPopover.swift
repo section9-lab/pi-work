@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-struct SettingsPresentationSequencer {
+enum SettingsPresentationSequencer {
     static func present(
         dismiss: () -> Void,
         schedule: (@escaping () -> Void) -> Void,
