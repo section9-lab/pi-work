@@ -1,5 +1,5 @@
-import XCTest
 @testable import PiWork
+import XCTest
 
 final class AssistantTimelinePresentationTests: XCTestCase {
     func testActivityPresentationKeepsProgressAndUnknownMessagesWhenRemovingUpdateSuffixes() {
@@ -1126,6 +1126,44 @@ final class AssistantTimelinePresentationTests: XCTestCase {
             isError: isError,
             approval: approval
         )
+    }
+
+    /// A mini progress view pinned to a 16 pt frame is proposed exactly its
+    /// intrinsic length, so AppKit logs an invalid configuration on every
+    /// re-layout (one fault per display frame while a reply streams). The
+    /// chat status slots must stay on the SwiftUI ring instead.
+    func testChatStatusSlotsUseTheSwiftUIRingInsteadOfAHostedProgressView() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let chatSource = try String(
+            contentsOf: root.appendingPathComponent("PiWork/Features/Chat/Views/ChatView.swift"),
+            encoding: .utf8
+        )
+        let spinnerSource = try String(
+            contentsOf: root.appendingPathComponent("PiWork/Core/UI/StatusSpinner.swift"),
+            encoding: .utf8
+        )
+
+        // Compare code only: the comments in both files quote the symptoms.
+        let chatCode = codeLines(of: chatSource)
+        let spinnerCode = codeLines(of: spinnerSource)
+
+        XCTAssertEqual(chatCode.components(separatedBy: "StatusSpinner()").count - 1, 2)
+        // No mini progress view is left to be pinned to an exact frame.
+        XCTAssertFalse(chatCode.contains(".controlSize(.mini)"))
+        XCTAssertTrue(spinnerCode.contains("struct StatusSpinner: View"))
+        // The slot stays 16 pt so the ring aligns with the checkmark icons.
+        XCTAssertTrue(spinnerCode.contains(".frame(width: 16, height: 16)"))
+        XCTAssertFalse(spinnerCode.contains(".controlSize("))
+    }
+
+    /// Source text without `//` comment lines, so assertions describe code.
+    private func codeLines(of source: String) -> String {
+        source
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
     }
 
     private func makeAssistantMessage(

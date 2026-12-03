@@ -5191,9 +5191,7 @@ private struct AssistantThinkingView: View {
     @ViewBuilder
     private var statusIcon: some View {
         if thinking.state == .running {
-            ProgressView()
-                .controlSize(.mini)
-                .frame(width: 16, height: 16)
+            StatusSpinner()
         } else {
             Image(systemName: "checkmark.circle")
                 .font(.system(size: 12, weight: .medium))
@@ -5331,9 +5329,7 @@ private struct AssistantToolGroupView: View {
     private var statusIcon: some View {
         switch group.status {
         case .running:
-            ProgressView()
-                .controlSize(.mini)
-                .frame(width: 16, height: 16)
+            StatusSpinner()
         case .approvalRequired:
             Image(systemName: "hand.raised.fill")
                 .font(.system(size: 11))
