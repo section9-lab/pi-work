@@ -72,6 +72,7 @@ struct SidebarView: View {
     @State private var selectedCustomDestination: SidebarCustomDestination?
     @State private var projectDisclosureState = ProjectDisclosureState()
     @State private var sessionListDisclosureState = ProjectDisclosureState()
+    @State private var pendingProjectDeletion: PiProject?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -157,7 +158,7 @@ struct SidebarView: View {
                                         expandProject(project.id)
                                         onNewProjectSession(project)
                                     },
-                                    onDelete: { onDeleteWorkProject(project) }
+                                    onDelete: { pendingProjectDeletion = project }
                                 )
                                 .equatable()
 
@@ -222,6 +223,28 @@ struct SidebarView: View {
         }
         .onChange(of: selectedProject?.id) { projectID in
             if projectID != nil { selectedCustomDestination = nil }
+        }
+        .confirmationDialog(
+            pendingProjectDeletion.map {
+                L10n.format("sidebar.remove_project_title", $0.name)
+            } ?? L10n.string("sidebar.remove_project"),
+            isPresented: Binding(
+                get: { pendingProjectDeletion != nil },
+                set: { if !$0 { pendingProjectDeletion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button(L10n.string("sidebar.remove_project_action"), role: .destructive) {
+                if let project = pendingProjectDeletion {
+                    pendingProjectDeletion = nil
+                    onDeleteWorkProject(project)
+                }
+            }
+            Button(L10n.string("common.cancel"), role: .cancel) {
+                pendingProjectDeletion = nil
+            }
+        } message: {
+            Text(L10n.string("sidebar.remove_project_message"))
         }
     }
 
@@ -317,6 +340,41 @@ private extension NSRect {
             && abs(minY - other.minY) < 0.5
             && abs(width - other.width) < 0.5
             && abs(height - other.height) < 0.5
+    }
+}
+
+private extension View {
+    /// Selected rows get one concrete pill; unselected rows pay no shape path.
+    @ViewBuilder
+    func sidebarSelectedRowBackground(
+        _ isSelected: Bool,
+        cornerRadius: CGFloat,
+        fill: Color = AppPalette.selectedRowFill
+    ) -> some View {
+        if isSelected {
+            background {
+                SidebarSelectedRowSurface(cornerRadius: cornerRadius, fill: fill)
+            }
+        } else {
+            self
+        }
+    }
+}
+
+private struct SidebarSelectedRowSurface: View {
+    let cornerRadius: CGFloat
+    let fill: Color
+
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            ConcentricRectangle(
+                corners: .concentric(minimum: .fixed(cornerRadius))
+            )
+            .fill(fill)
+        } else {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(fill)
+        }
     }
 }
 
@@ -422,15 +480,9 @@ private struct NavRow: View, Equatable {
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
         }
-        .buttonStyle(
-            RoundedInteractionButtonStyle(
-                cornerRadius: 10,
-                isSelected: isSelected,
-                tracksHover: false
-            )
-        )
+        .buttonStyle(.plain)
+        .sidebarSelectedRowBackground(isSelected, cornerRadius: 10)
         .padding(.horizontal, 4)
-        .compositingGroup()
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
     }
@@ -494,16 +546,10 @@ private struct ChatSessionRow: View, Equatable {
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
         }
-        .buttonStyle(
-            RoundedInteractionButtonStyle(
-                cornerRadius: 10,
-                isSelected: isSelected,
-                tracksHover: false
-            )
-        )
+        .buttonStyle(.plain)
+        .sidebarSelectedRowBackground(isSelected, cornerRadius: 10)
         .sessionContextMenu(sessionID: session.id, onDelete: onDelete)
         .padding(.horizontal, 4)
-        .compositingGroup()
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
         .accessibilityIdentifier("chat-session-\(session.id)")
@@ -522,7 +568,6 @@ private struct FolderRow: View, Equatable {
         lhs.project == rhs.project && lhs.isSelected == rhs.isSelected && lhs.isExpanded == rhs.isExpanded
     }
     @State private var isHovering = false
-    @State private var isDeleteConfirmationPresented = false
 
     var body: some View {
         // NOTE: the padding that makes up the row's visible "pill" highlight
@@ -550,6 +595,7 @@ private struct FolderRow: View, Equatable {
                     Spacer(minLength: 0)
                 }
                 .padding(.leading, 4)
+                .padding(.trailing, 30)
                 .padding(.vertical, 7)
                 .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
                 .contentShape(Rectangle())
@@ -562,54 +608,41 @@ private struct FolderRow: View, Equatable {
                 ? L10n.format("sidebar.collapse_project", project.name)
                 : L10n.format("sidebar.expand_project", project.name))
             .accessibilityIdentifier("project-disclosure-\(project.id.uuidString)")
-
-            Button(action: onNewSession) {
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(Color.primary.opacity(0.62))
-                    .frame(width: 22, height: 22)
-                    .padding(.vertical, 7)
-                    .padding(.trailing, 8)
-                    .contentShape(Rectangle())
+        }
+        .overlay(alignment: .trailing) {
+            if showsHoverAction {
+                Button(action: onNewSession) {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(Color.primary.opacity(0.62))
+                        .frame(width: 22, height: 22)
+                        .padding(.vertical, 7)
+                        .padding(.trailing, 8)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(L10n.format("sidebar.new_project_session", project.name))
+                .accessibilityLabel(L10n.format("sidebar.new_project_session", project.name))
+                .accessibilityIdentifier("new-session-\(project.id.uuidString)")
             }
-            .buttonStyle(RoundedInteractionButtonStyle(cornerRadius: 7))
-            .opacity(showsHoverAction ? 1 : 0)
-            .allowsHitTesting(showsHoverAction)
-            .help(L10n.format("sidebar.new_project_session", project.name))
-            .accessibilityLabel(L10n.format("sidebar.new_project_session", project.name))
-            .accessibilityIdentifier("new-session-\(project.id.uuidString)")
-            .accessibilityHidden(!showsHoverAction)
-            .animation(.easeOut(duration: 0.12), value: showsHoverAction)
         }
         .foregroundStyle(Color.primary.opacity(0.78))
-        .background(
-            adaptiveRoundedShape(cornerRadius: 10)
-                .fill(isSelected ? AppPalette.selectedRowFill : (isHovering ? AppPalette.hoverRowFill : Color.clear))
+        .sidebarSelectedRowBackground(
+            isSelected || isHovering,
+            cornerRadius: 10,
+            fill: isSelected ? AppPalette.selectedRowFill : AppPalette.hoverRowFill
         )
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .contextMenu {
             Button(role: .destructive) {
-                isDeleteConfirmationPresented = true
+                onDelete()
             } label: {
                 Label(L10n.string("sidebar.remove_project"), systemImage: "trash")
             }
         }
-        .confirmationDialog(
-            L10n.format("sidebar.remove_project_title", project.name),
-            isPresented: $isDeleteConfirmationPresented,
-            titleVisibility: .visible
-        ) {
-            Button(L10n.string("sidebar.remove_project_action"), role: .destructive) {
-                onDelete()
-            }
-            Button(L10n.string("common.cancel"), role: .cancel) {}
-        } message: {
-            Text(L10n.string("sidebar.remove_project_message"))
-        }
         .padding(.leading, 0)
         .padding(.trailing, 4)
-        .compositingGroup()
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
     }
@@ -663,13 +696,8 @@ private struct WorkSessionRow: View, Equatable {
             .padding(.trailing, 10)
             .padding(.vertical, 6)
         }
-        .buttonStyle(
-            RoundedInteractionButtonStyle(
-                cornerRadius: 9,
-                isSelected: isSelected,
-                tracksHover: false
-            )
-        )
+        .buttonStyle(.plain)
+        .sidebarSelectedRowBackground(isSelected, cornerRadius: 9)
         // The menu preview must share the styled button's bounds, excluding
         // the outer indentation, so its outline matches the selected fill.
         .sessionContextMenu(
@@ -679,7 +707,6 @@ private struct WorkSessionRow: View, Equatable {
         )
         .padding(.leading, 12)
         .padding(.trailing, 4)
-        .compositingGroup()
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
         .accessibilityIdentifier("work-session-\(session.id)")
@@ -731,7 +758,7 @@ private struct SessionContextMenuModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .contentShape(.interaction, adaptiveRoundedShape(cornerRadius: cornerRadius))
+            .contentShape(.interaction, Rectangle())
             .contextMenu {
                 Button(action: copySessionID) {
                     Label {
@@ -796,10 +823,10 @@ private struct WorkSessionListToggleRow: View, Equatable {
             .padding(.trailing, 10)
             .padding(.vertical, 6)
         }
-        .buttonStyle(RoundedInteractionButtonStyle(cornerRadius: 9, tracksHover: false))
+        .buttonStyle(.plain)
+        .sidebarSelectedRowBackground(false, cornerRadius: 9)
         .padding(.leading, 12)
         .padding(.trailing, 4)
-        .compositingGroup()
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
         .accessibilityIdentifier("work-session-list-toggle-\(projectID.uuidString)")
@@ -817,7 +844,6 @@ private struct WorkSessionEmptyState: View {
         .padding(.leading, 32)
         .padding(.trailing, 10)
         .padding(.vertical, 6)
-        .compositingGroup()
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
         .accessibilityIdentifier("work-session-empty")

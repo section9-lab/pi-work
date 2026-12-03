@@ -1,6 +1,6 @@
-import XCTest
-import SwiftUI
 @testable import PiWork
+import SwiftUI
+import XCTest
 
 final class SidebarSessionListTests: XCTestCase {
     func testUpToFiveSessionsNeedNoToggle() {
@@ -214,10 +214,15 @@ final class SidebarHoverActionsTests: XCTestCase {
             encoding: .utf8
         )
 
+        // Rows use a plain button plus a selected-only concrete surface. They
+        // must not install a per-row hover-tracking ButtonStyle (which paid for
+        // three AnyShape paths, a scale and an animation on split-view changes).
         XCTAssertGreaterThanOrEqual(
-            sidebarSource.components(separatedBy: "tracksHover: false").count - 1,
-            3
+            sidebarSource.components(separatedBy: ".buttonStyle(.plain)").count - 1,
+            5
         )
+        XCTAssertTrue(sidebarSource.contains("sidebarSelectedRowBackground"))
+        XCTAssertTrue(sidebarSource.contains("SidebarSelectedRowSurface"))
         XCTAssertTrue(themeSource.contains("var tracksHover = true"))
         XCTAssertTrue(themeSource.contains("if tracksHover"))
     }
@@ -738,7 +743,9 @@ final class SidebarHoverActionsTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(chat.range(of: ".sessionContextMenu(")).lowerBound,
                           try XCTUnwrap(chat.range(of: ".padding(.horizontal, 4)")).lowerBound)
         XCTAssertTrue(work.contains("cornerRadius: 9"))
-        XCTAssertTrue(source.contains(".contentShape(.interaction, adaptiveRoundedShape(cornerRadius: cornerRadius))"))
+        // The context menu keeps its hit area inside the row insets; a plain
+        // rectangle avoids building an AnyShape for every session row.
+        XCTAssertTrue(source.contains(".contentShape(.interaction, Rectangle())"))
     }
 
     func testSessionContextMenuDoesNotDrawTheDefaultFocusRing() throws {
@@ -818,10 +825,13 @@ final class SidebarHoverActionsTests: XCTestCase {
         )
 
         XCTAssertTrue(folderRow.contains(".contextMenu"))
-        XCTAssertTrue(folderRow.contains(".confirmationDialog"))
-        XCTAssertTrue(folderRow.contains("L10n.string(\"sidebar.remove_project\")"))
         XCTAssertTrue(folderRow.contains("onDelete()"))
+        XCTAssertFalse(folderRow.contains(".confirmationDialog"))
         XCTAssertFalse(folderRow.contains("FileManager.default.removeItem"))
+        // One dialog for the whole sidebar, not one installed in every row.
+        XCTAssertTrue(source.contains(".confirmationDialog("))
+        XCTAssertTrue(source.contains("pendingProjectDeletion"))
+        XCTAssertTrue(source.contains("L10n.string(\"sidebar.remove_project\")"))
     }
 
     func testContentViewDeletesProjectSessionsBeforeUnlinkingProject() throws {
