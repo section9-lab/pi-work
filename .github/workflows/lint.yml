@@ -1,0 +1,41 @@
+name: Lint
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  swiftlint:
+    name: SwiftLint budget gate
+    runs-on: macos-15
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Select Xcode 26
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.0.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Install pinned SwiftLint
+        run: |
+          echo "SWIFTLINT_BIN=$(scripts/install-swiftlint.sh)" >> "$GITHUB_ENV"
+
+      - name: Run SwiftLint budget gate
+        env:
+          LINT_REQUIRED: "1"
+        run: scripts/lint.sh all
+
+      - name: Check formatting of new Swift files
+        run: |
+          git fetch --no-tags origin main
+          scripts/format-new.sh --check

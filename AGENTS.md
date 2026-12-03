@@ -22,6 +22,10 @@
 - Lint（只查暂存文件）：`scripts/lint.sh`
 - Lint（全仓）：`scripts/lint.sh all`
 - Lint（指定文件）：`scripts/lint.sh files PiWork/Foo.swift`
+- Lint 自动修复（暂存文件或指定文件）：`scripts/lint.sh fix [PiWork/Foo.swift]`
+- 量一条候选规则（不阻断）：`scripts/lint.sh shadow force_unwrapping`
+- 格式化新增文件：`scripts/format-new.sh`（CI 用 `--check`）
+- 安装固定版 SwiftLint：`scripts/install-swiftlint.sh`
 - 重写存量预算（仅在主动还债后）：`scripts/lint.sh baseline` → `scripts/lint-budget.json`
 - 复现 CI validate：`scripts/check-local.sh`（加 `WITH_TESTS=1` 再跑原生测试）
 - 安装 git 钩子：`scripts/install-hooks.sh`
@@ -33,11 +37,13 @@
 - 禁止 `AnyView(`：用 `@ViewBuilder`、泛型或具体返回类型
 - 不写 `DispatchQueue.main.async`：用 `@MainActor` / `await MainActor.run`
 - 不留 `TODO(` / `FIXME(`：要么清掉，要么写成带 issue 链接的注释
+- `import` 按 `sorted_imports` 排序
 - `PiWork/Features/` 里不许写死 UI 文案：走 `L10n.string("key")`，并在 6 个 `Localizable.strings` 里补齐
 - 行长警告 160 / 错误 400；单文件警告 1200 / 错误 2500；函数体警告 180 / 错误 400
 
-新增规则：改 `.swiftlint.yml` 的 `custom_rules`，然后 `scripts/lint.sh baseline` 把存量记进 `scripts/lint-budget.json`。
-存量按「规则 + 文件 → 条数」计，不用 SwiftLint 的 `--baseline`（尺寸类规则会让它一直漂移）。细节见 `docs/lint.md`。
+新增规则：先 `scripts/lint.sh shadow <rule>` 量存量，再改 `.swiftlint.yml`；确认误报率可接受后才跑 `scripts/lint.sh baseline` 把存量记进 `scripts/lint-budget.json`。
+存量按「规则 + 文件 → 条数」计，不用 SwiftLint 的 `--baseline`（尺寸类规则会让它一直漂移）。细节见 `docs/lint.md` 和 `docs/lint-candidates.md`。
+CI 会跑固定版 SwiftLint（`.swiftlint-version`），本地版本不一致会警告，`LINT_REQUIRED=1` 时直接失败。
 
 ## 代码约定（评审会看，lint 查不到）
 

@@ -57,7 +57,14 @@ if ! bash scripts/test-agent-runtime.sh; then
 fi
 
 step "SwiftLint (budget gate)"
-LINT_REQUIRED=1 scripts/lint.sh all
+SWIFTLINT_BIN="$(scripts/install-swiftlint.sh)" LINT_REQUIRED=1 scripts/lint.sh all
+
+step "New Swift file formatting"
+if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
+  scripts/format-new.sh --check
+else
+  echo "check-local: 没有 origin/main，跳过新文件格式检查。"
+fi
 
 if [ "${WITH_TESTS:-0}" = "1" ]; then
   step "Native XCTest"

@@ -89,7 +89,13 @@ def describe(key: str) -> str:
     return f"  {rule}  {path}"
 
 
-def check(report_path: str, budget_path: str, root: str, partial: bool = False) -> int:
+def check(
+    report_path: str,
+    budget_path: str,
+    root: str,
+    partial: bool = False,
+    advisory: bool = False,
+) -> int:
     actual = group(load_report(report_path), root)
     budget = load_budget(budget_path)
 
@@ -111,6 +117,15 @@ def check(report_path: str, budget_path: str, root: str, partial: bool = False) 
 
     total = sum(actual.values())
     if new:
+        if advisory:
+            print(f"lint: 影子模式：{len(new)} 组候选违规（不会阻断）:", file=sys.stderr)
+            for key, allowed, count in new:
+                print(f"{describe(key)}  预算 {allowed}，当前 {count}", file=sys.stderr)
+            print(
+                "lint: 观察误报率和修复成本后，再把规则转成阻断规则；不要直接 baseline。",
+                file=sys.stderr,
+            )
+            return 0
         print(f"lint: 发现 {len(new)} 组新增违规（不在 scripts/lint-budget.json 里）:", file=sys.stderr)
         for key, allowed, count in new:
             print(f"{describe(key)}  预算 {allowed}，当前 {count}", file=sys.stderr)
@@ -126,6 +141,15 @@ def check(report_path: str, budget_path: str, root: str, partial: bool = False) 
             f"lint: 有 {len(tightened)} 组比预算少（还债了），可以跑 scripts/lint.sh baseline 收紧预算。",
             file=sys.stderr,
         )
+    return 0
+
+
+def summary(report_path: str, root: str) -> int:
+    actual = group(load_report(report_path), root)
+    total = sum(actual.values())
+    print(f"lint: 影子规则命中 {total} 条，分布在 {len(actual)} 个 (规则, 文件) 组。")
+    for key, count in sorted(actual.items(), key=lambda item: (-item[1], item[0])):
+        print(f"{count:>4}  {describe(key)}")
     return 0
 
 
@@ -145,20 +169,35 @@ def write(report_path: str, budget_path: str, root: str) -> int:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="PiWork lint budget gate")
-    parser.add_argument("mode", choices=("check", "write"))
+    parser.add_argument("mode", choices=("check", "write", "summary"))
     parser.add_argument("--report", required=True)
-    parser.add_argument("--budget", required=True)
+    parser.add_argument("--budget")
     parser.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     parser.add_argument(
         "--partial",
         action="store_true",
         help="只 lint 了一部分文件，不要报告其它文件“比预算少”",
     )
+    parser.add_argument(
+        "--advisory",
+        action="store_true",
+        help="影子模式：只报告新增违规，不返回失败",
+    )
     arguments = parser.parse_args(argv)
 
+    if arguments.mode == "summary":
+        return summary(arguments.report, arguments.root)
+    if not arguments.budget:
+        parser.error("--budget is required for check/write")
     if arguments.mode == "write":
         return write(arguments.report, arguments.budget, arguments.root)
-    return check(arguments.report, arguments.budget, arguments.root, arguments.partial)
+    return check(
+        arguments.report,
+        arguments.budget,
+        arguments.root,
+        arguments.partial,
+        arguments.advisory,
+    )
 
 
 if __name__ == "__main__":

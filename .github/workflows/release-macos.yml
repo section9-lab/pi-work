@@ -72,6 +72,15 @@ jobs:
       - name: Check project changes
         run: bash scripts/test-project-changes.sh
 
+      - name: Install pinned SwiftLint
+        run: |
+          echo "SWIFTLINT_BIN=$(scripts/install-swiftlint.sh)" >> "$GITHUB_ENV"
+
+      - name: Run SwiftLint budget gate
+        env:
+          LINT_REQUIRED: "1"
+        run: scripts/lint.sh all
+
       - name: Check agent runtime recovery
         run: bash scripts/test-agent-runtime.sh
 

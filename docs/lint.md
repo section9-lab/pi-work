@@ -1,21 +1,45 @@
-# 本地 lint 与钩子
+# Lint、格式化与钩子
 
 ## 为什么是这套
 
 - **SwiftLint**：规则多、能写 `custom_rules`（正则 + `match_kinds` + 按目录生效）、有 `--strict` 和 baseline 机制，是“把团队约定写成可执行检查”最省事的入口。
-- **swift-format**（Xcode 自带 `xcrun swift-format`）：只做格式化、没有自定义规则。本仓暂时不启用，避免一次性重排 158 个文件把 blame 冲掉；需要时可以对单个新文件跑 `xcrun swift-format format -i <file>`。
-- 没有引入 SwiftFormat（第三方格式化器）：格式化不是当前痛点，多一个依赖只会多一份冲突。
+- **swift-format**（Xcode 自带 `xcrun swift-format`）：只做格式化、没有自定义规则。本仓**只对新增文件**启用，避免一次性重排存量文件把 blame 冲掉。
+- 没有引入 SwiftFormat（第三方格式化器）：一个格式化器已经够了，多一个依赖只会多一份冲突。
 
 ## 文件
 
-- `.swiftlint.yml`：规则配置（默认规则 + 4 条 opt-in + 7 条自定义规则）
-- `scripts/lint-budget.json`：存量违规预算，按「规则 + 文件 → 条数」记录（当前 121 组 / 330 条）。**只对预算之外的新违规生效**
-- `scripts/lint_gate.py`：读 SwiftLint 的 JSON 报告，跟预算比条数；`check` / `write` 两个动作
+- `.swiftlint.yml`：规则配置（默认规则 + 7 条 opt-in + 5 条自定义规则）
+- `.swiftlint-version`：固定 SwiftLint 版本（当前 `0.65.1`）
+- `.swift-format`：新增文件的格式化配置（4 空格、160 列）
+- `scripts/lint-budget.json`：存量违规预算，按「规则 + 文件 → 条数」记录（当前 37 组 / 61 条）。**只对预算之外的新违规生效**
+- `scripts/lint_gate.py`：读 SwiftLint 的 JSON 报告，跟预算比条数；`check` / `write` / `summary` 三个动作
 - `scripts/test_lint_gate.py`：预算闸自身的单测（`scripts/check-local.sh` 会跑）
-- `scripts/lint.sh`：`staged` / `all` / `files <paths>` / `baseline` 四种模式
+- `scripts/lint.sh`：`staged` / `all` / `files <paths>` / `baseline` / `fix` / `shadow <rule>`
+- `scripts/install-swiftlint.sh`：下载并校验固定版本的 SwiftLint 到 `build/`
+- `scripts/format-new.sh`：只格式化新增的 Swift 文件（`--check` 只检查）
 - `scripts/check-local.sh`：复现 release workflow 的 `validate` job（含 tag 与 `MARKETING_VERSION` 一致性检查）
+- `.github/workflows/lint.yml`：PR 和 `main` push 的 SwiftLint + 新文件格式门禁
 - `.githooks/pre-commit`、`.githooks/pre-push`
 - `scripts/install-hooks.sh`：`git config core.hooksPath .githooks`
+
+## CI
+
+`Lint` workflow 在 `pull_request` 和 `push main` 上跑：
+
+1. `scripts/install-swiftlint.sh` 安装固定版本。
+2. `LINT_REQUIRED=1 scripts/lint.sh all`。
+3. `scripts/format-new.sh --check` 检查相对 `origin/main` 新增的 Swift 文件。
+
+release workflow 的 `validate` job 也跑同一套 SwiftLint 门禁，tag 不能绕过。CI 里**版本不一致直接失败**，否则预算会因 SwiftLint 版本差异抖动。
+
+本地第一次使用可以先装固定版本：
+
+```bash
+scripts/install-swiftlint.sh
+SWIFTLINT_BIN="$(scripts/install-swiftlint.sh)" scripts/lint.sh all
+```
+
+`scripts/lint.sh` 会优先使用 `SWIFTLINT_BIN`，其次 `build/swiftlint-<version>/swiftlint`，最后才找 PATH 里的 `swiftlint`。
 
 ## 钩子如何工作
 
@@ -28,7 +52,7 @@
 `pre-push`
 
 - 从 stdin 读 git 给的 ref 列表。`refs/tags/v*` → `scripts/check-local.sh <tag>`；否则 lint 分支相对 `origin/main` 改动的 Swift 文件
-- **git 没有 `pre-tag` 钩子**，所以 tag 的检查只能在 push 时做。真正的“打 tag 前”检查请用 `scripts/check-local.sh v0.1.56` 再 `git tag`
+- **git 没有 `pre-tag` 钩子**，所以 tag 的检查只能在 push 时做。真正的“打 tag 前”检查请用 `scripts/check-local.sh v0.1.62` 再 `git tag`
 
 ## 预算机制（为什么不用 SwiftLint 自带的 baseline）
 
@@ -38,7 +62,7 @@ SwiftLint 的 `--baseline` 按**文件 + 行号 + 消息文本**匹配，这对�
 - 于是文件少一行（5765），行号和文本同时变 → 这条存量违规就被当成新违规
 - 同一个坑还有 `type_body_length`、`function_body_length`、`cyclomatic_complexity`：被测的东西一改大小，文本就变
 
-实测过：给一个带存量 `file_length` 的文件尾部加一行注释，旧机制立刻红；`ChatView.swift` 那三条就是这么一直卡着 `scripts/check-local.sh` 的。
+实测过：给一个带存量 `file_length` 的文件尾部加一行注释，旧机制立刻红；`ChatView.swift` 那几条就是这么一直卡着 `scripts/check-local.sh` 的。
 
 所以改成**按条数**记预算：`scripts/lint-budget.json` 里每个 `规则|文件` 一个数字。
 
@@ -52,7 +76,15 @@ SwiftLint 的 `--baseline` 按**文件 + 行号 + 消息文本**匹配，这对�
 
 ## 加一条新规则
 
-1. 在 `.swiftlint.yml` 的 `custom_rules` 里加，例如：
+1. 先量存量，不要直接改配置：
+
+```bash
+scripts/lint.sh shadow force_unwrapping
+```
+
+`shadow` 只报告命中条数和每个文件的分布，不返回失败，也不写预算。
+
+2. 在 `.swiftlint.yml` 里加规则。自定义正则规则示例：
 
 ```yaml
   no_hardcoded_timeout:
@@ -62,13 +94,33 @@ SwiftLint 的 `--baseline` 按**文件 + 行号 + 消息文本**匹配，这对�
     severity: warning
 ```
 
-2. `scripts/lint.sh all` 看会报多少
-3. 如果存量太多：`scripts/lint.sh baseline`，把预算更新和规则一起提交，并在 `docs/releases/*.md` 里说明
-4. 让 AI 遵守：规则只对“新代码”有效，所以同步在 `AGENTS.md` 的硬规则里写一句
+3. 影子观察 1-2 周，确认误报率和修复成本可接受。
+4. 要阻断时：`scripts/lint.sh baseline`，把预算更新和规则一起提交，并在 `docs/releases/*.md` 里说明。
+5. 让 AI 遵守：规则只对“新代码”有效，所以同步在 `AGENTS.md` 的硬规则里写一句。
+
+需要“只报告、不阻断”的过渡期时，可以手动跑：
+
+```bash
+python3 scripts/lint_gate.py check --advisory --report <json> \
+  --budget scripts/lint-budget.json --root .
+```
+
+## 格式化策略
+
+- **新增文件**：`scripts/format-new.sh` 用 `.swift-format` 格式化。CI 用 `--check`。
+- `.swift-format` 关闭了 `OrderedImports`：SwiftLint 的 `sorted_imports` 负责 import 顺序，两者对 `@testable import` 的排序规则冲突。
+- **存量文件**：不主动重排。确实要大改时，单独一个 commit 格式化，不和逻辑改动混在一起。
+- **局部修复**：`scripts/lint.sh fix [paths...]` 只跑 SwiftLint 的安全 auto-fix；不传路径时只修暂存文件。改完必须重新编译和测试。
+- 本次已用 `swiftlint --fix --only-rule sorted_imports` 一次性清掉 76 条存量，之后 `sorted_imports` 只拦新增。
+- 当前 `.swiftlint.yml` 仍关闭 `trailing_comma`，因为全仓格式化尚未启用。
+
+## 候选规则（暂不阻断）
+
+见 `docs/lint-candidates.md`。目前 `force_unwrapping`、`discouraged_optional_boolean`、`file_name`、`closure_end_indentation` 都只作为影子候选，因为存量或误报成本还不能接受。
 
 ## 能力边界
 
 - 自定义规则是**正则**，不能跨行、不看类型信息。需要语义检查（“新的 ViewModel 必须 `@MainActor`”“不许跨层调用某函数”）时，两条路：
   - 写一个基于 SwiftSyntax 的小命令行工具（Apple 官方库），挂到 `scripts/lint.sh` 里
-  - 或者沿用本仓已有做法：把架构约束写成 XCTest（例如 `PiWorkTests/SidebarHoverActionsTests.swift:620-623` 直接断言源码结构）
-- 目前 SwiftLint 只在本地钩子和手动命令里跑，**还没有进 GitHub Actions**。要进 CI 的话，加一个 `swiftlint` job 并固定版本（0.65.1），否则预算会因版本差异抖动
+  - 或者沿用本仓已有做法：把架构约束写成 XCTest（例如 `PiWorkTests/SidebarHoverActionsTests.swift:620-634` 直接断言源码结构）
+- `source.contains` 形式的测试很脆：改缩进就断，注释里出现同样的字符串也能通过。新加架构约束优先写成行为测试；必须检查源码结构时，集中到 AST helper，而不是继续散落字符串匹配。

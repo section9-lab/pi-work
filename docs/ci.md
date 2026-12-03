@@ -41,7 +41,9 @@ The preparation-script checks use a fake `xcodebuild` to verify shared paths, st
 The test matrices run with `-retry-tests-on-failure -test-iterations 3`. The AppKit layout tests wait on main-actor work that a cold Intel runner can starve for several seconds; a retried test that fails all three iterations still fails the release, so this absorbs timing noise without weakening an assertion.
 
 ## Release job layout and diagnostics
-Architecture-independent validation runs once on the faster ARM runner: Agent Host type-checking, Bun tests, packaging checks, app-update checks, project-change checks and runtime-recovery checks remain individually timed. Native XCTest and Release packaging each retain ARM64 and Intel matrix coverage.
+Architecture-independent validation runs once on the faster ARM runner: Agent Host type-checking, Bun tests, packaging checks, app-update checks, project-change checks, the pinned SwiftLint budget gate and runtime-recovery checks remain individually timed. Native XCTest and Release packaging each retain ARM64 and Intel matrix coverage.
+
+SwiftLint is also enforced on every pull request and every push to `main` by `.github/workflows/lint.yml`, so a violation is caught before it reaches a release tag. Both jobs install the version pinned in `.swiftlint-version`; a different local version prints a warning and fails when `LINT_REQUIRED=1`.
 
 The test and package matrices run independently, so Debug XCTest compilation no longer blocks the unrelated Release archive. Publishing waits for validation plus every test and package matrix job. This keeps the same release gates while placing the two clean Xcode builds on parallel critical paths.
 

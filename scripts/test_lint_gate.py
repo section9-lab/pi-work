@@ -101,6 +101,28 @@ class LintGateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("no_print  PiWork/New.swift", result.stderr)
 
+    def test_advisory_mode_reports_new_violations_without_failing(self):
+        result = run_gate(
+            "check",
+            [violation("no_print", "PiWork/New.swift")],
+            self.budget_path,
+            extra=["--advisory"],
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("影子模式", result.stderr)
+        self.assertIn("no_print  PiWork/New.swift", result.stderr)
+
+    def test_summary_mode_counts_without_budget_failure(self):
+        result = run_gate(
+            "summary",
+            [violation("force_unwrapping", "PiWork/A.swift"), violation("force_unwrapping", "PiWork/B.swift")],
+            self.budget_path,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("命中 2 条", result.stdout)
+
     def test_write_records_relative_paths_and_counts(self):
         report = [
             violation("file_length", "PiWork/Big.swift", 2600),
@@ -153,6 +175,24 @@ class LintGateTests(unittest.TestCase):
             self.assertTrue(rule)
             self.assertFalse(os.path.isabs(path), f"预算里的路径必须是相对路径: {key}")
             self.assertGreaterEqual(count, 1)
+
+    def test_lint_workflow_uses_pinned_swiftlint(self):
+        workflow = (ROOT / ".github/workflows/lint.yml").read_text()
+        self.assertIn("scripts/install-swiftlint.sh", workflow)
+        self.assertIn("scripts/lint.sh all", workflow)
+        self.assertIn("LINT_REQUIRED", workflow)
+        self.assertIn("scripts/format-new.sh --check", workflow)
+
+        release = (ROOT / ".github/workflows/release-macos.yml").read_text()
+        self.assertIn("scripts/install-swiftlint.sh", release)
+        self.assertIn("scripts/lint.sh all", release)
+
+    def test_swiftlint_version_is_pinned_and_shared(self):
+        version = (ROOT / ".swiftlint-version").read_text().strip()
+        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
+        install_script = (ROOT / "scripts/install-swiftlint.sh").read_text()
+        self.assertIn("$ROOT/.swiftlint-version", install_script)
+        self.assertIn("$SWIFTLINT_VERSION", (ROOT / "scripts/lint.sh").read_text())
 
     def test_lint_script_uses_the_budget_gate(self):
         script = LINT_SH.read_text()

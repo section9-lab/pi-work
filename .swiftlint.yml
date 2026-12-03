@@ -30,10 +30,19 @@ disabled_rules:
   - todo                  # replaced by no_todo_comment below (so it can be an error)
 
 opt_in_rules:
-  - first_where
-  - last_where
+  - convenience_type
   - empty_count
   - explicit_init
+  - first_where
+  - last_where
+  - redundant_string_enum_value
+  - sorted_imports
+
+# Keep the built-in rules (and their precise AST matching) as the single owner
+# of these checks. The old custom no_force_try/no_force_cast regexes reported
+# the same violation a second time, which inflated the budget.
+force_cast: error
+force_try: error
 
 line_length:
   warning: 160
@@ -80,18 +89,6 @@ custom_rules:
     severity: error
     included: "PiWork/.*"
 
-  no_force_try:
-    name: "No try!"
-    regex: '\btry!'
-    message: "禁止 try!；用 do/catch 或 try? 并处理失败。"
-    severity: error
-
-  no_force_cast:
-    name: "No as!"
-    regex: '\bas!'
-    message: "禁止 as!；用 as? 加 guard/cast 处理。"
-    severity: error
-
   no_anyview:
     name: "No AnyView"
     regex: 'AnyView\('
@@ -114,7 +111,10 @@ custom_rules:
 
   no_literal_user_facing_text:
     name: "Localize user-facing text"
-    regex: 'Text\("[^"\\]+"\)'
+    # Covers the common SwiftUI text entry points plus accessibility and
+    # help modifiers. It is still a line-level regex; a SwiftSyntax rule is the
+    # next step if this starts producing false positives.
+    regex: '\b(Text|Button|Label|Toggle|Picker|Stepper|Section)\(\s*"[^"\\]+"\s*\)|\.(help|navigationTitle|alert|confirmationDialog|accessibilityLabel|accessibilityHint|accessibilityValue)\(\s*"[^"\\]+"'
     message: "UI 文案要走 L10n.string(...)，不要写死字面量。"
     severity: warning
     included: "PiWork/Features/.*"
