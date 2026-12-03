@@ -1,6 +1,6 @@
 import Foundation
-import XCTest
 @testable import PiWork
+import XCTest
 
 final class RunningInputProtocolTests: XCTestCase {
     func testDecodesNativeQueueNotificationWithImageMetadata() throws {

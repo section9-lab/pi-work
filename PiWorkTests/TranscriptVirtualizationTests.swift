@@ -1,6 +1,6 @@
 import CoreGraphics
-import XCTest
 @testable import PiWork
+import XCTest
 
 final class TranscriptVirtualizationTests: XCTestCase {
     func testRowsOutsideTheBufferUsePlaceholders() {

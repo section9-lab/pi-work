@@ -1,5 +1,5 @@
-import XCTest
 @testable import PiWork
+import XCTest
 
 final class MermaidAvailabilityTests: XCTestCase {
     private func version(_ major: Int, _ minor: Int = 0) -> OperatingSystemVersion {

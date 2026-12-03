@@ -1,8 +1,8 @@
 import CoreGraphics
 import MermaidLayout
 import MermaidRender
-import XCTest
 @testable import PiWork
+import XCTest
 
 /// Rendering tests must not use `ImageRenderer`/`NSHostingView`: the Intel CI
 /// runner has no Metal device, and SwiftUI's renderer aborts asynchronously

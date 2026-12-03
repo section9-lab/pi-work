@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 struct SkillsCatalogView: View {
     @ObservedObject var store: SkillsCatalogStore

@@ -1,6 +1,6 @@
 import Foundation
-import XCTest
 @testable import PiWork
+import XCTest
 
 final class SkillIconIdentityTests: XCTestCase {
     func testOwnerComesFromTheFirstPathSegment() {

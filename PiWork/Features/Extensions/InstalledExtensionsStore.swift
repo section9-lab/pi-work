@@ -1,5 +1,5 @@
-import Foundation
 import Combine
+import Foundation
 
 enum ExtensionUpdatePresentation {
     static func message(_ info: AgentHostInstalledExtensionPackage.UpdateInfo?, language: AppLanguage = L10n.currentLanguage) -> String {

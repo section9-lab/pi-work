@@ -1,5 +1,5 @@
-import XCTest
 @testable import PiWork
+import XCTest
 
 final class SessionStoreReducerTests: XCTestCase {
     func testQueuedInputsStaySeparateUntilDeliveredAndPreserveImages() throws {

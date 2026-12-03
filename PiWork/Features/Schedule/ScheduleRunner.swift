@@ -1,5 +1,5 @@
-import Foundation
 import Combine
+import Foundation
 
 enum SchedulePreferences {
     static let keepAwakeKey = "schedule.keepMacAwake"

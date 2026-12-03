@@ -1,8 +1,8 @@
-import XCTest
 import Combine
+@testable import PiWork
 import Sparkle
 import SwiftUI
-@testable import PiWork
+import XCTest
 
 @MainActor
 final class AppUpdateControllerTests: XCTestCase {

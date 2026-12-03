@@ -1,6 +1,6 @@
-import XCTest
-import Sparkle
 @testable import PiWork
+import Sparkle
+import XCTest
 
 final class AppUpdateCheckerTests: XCTestCase {
     func testReleaseVersionComparesNumericComponents() throws {

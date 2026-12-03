@@ -1,7 +1,7 @@
 import AppKit
+@testable import PiWork
 import SwiftUI
 import XCTest
-@testable import PiWork
 
 final class AppPaletteBackdropTests: XCTestCase {
     @MainActor

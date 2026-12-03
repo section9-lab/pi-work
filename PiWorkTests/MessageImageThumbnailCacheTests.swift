@@ -1,6 +1,6 @@
 import AppKit
-import XCTest
 @testable import PiWork
+import XCTest
 
 @MainActor
 final class MessageImageThumbnailCacheTests: XCTestCase {

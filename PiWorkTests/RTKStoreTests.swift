@@ -1,6 +1,6 @@
+@testable import PiWork
 import SwiftUI
 import XCTest
-@testable import PiWork
 
 @MainActor
 final class RTKStoreTests: XCTestCase {

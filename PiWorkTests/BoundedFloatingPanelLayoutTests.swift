@@ -1,5 +1,5 @@
-import XCTest
 @testable import PiWork
+import XCTest
 
 final class BoundedFloatingPanelLayoutTests: XCTestCase {
     func testFloatingPanelDrawsAPointerBackToItsAnchor() throws {

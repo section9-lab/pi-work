@@ -1,5 +1,5 @@
-import XCTest
 @testable import PiWork
+import XCTest
 
 final class AgentHostProtocolTests: XCTestCase {
     func testInstalledPackageVersionChangesAreDecodedWithoutChangingPackageIdentity() throws {

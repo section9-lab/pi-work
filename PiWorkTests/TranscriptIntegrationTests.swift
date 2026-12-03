@@ -1,8 +1,8 @@
 import AppKit
 import Combine
+@testable import PiWork
 import SwiftUI
 import XCTest
-@testable import PiWork
 
 @MainActor
 final class TranscriptIntegrationTests: XCTestCase {

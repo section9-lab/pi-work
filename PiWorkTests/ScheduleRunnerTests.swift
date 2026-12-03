@@ -1,7 +1,7 @@
-import XCTest
 import Combine
-import Sparkle
 @testable import PiWork
+import Sparkle
+import XCTest
 
 @MainActor
 final class ScheduleRunnerTests: XCTestCase {

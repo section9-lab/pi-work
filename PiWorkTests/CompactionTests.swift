@@ -1,5 +1,5 @@
-import XCTest
 @testable import PiWork
+import XCTest
 
 final class CompactionTests: XCTestCase {
     private func snapshot(messages: [AgentHostSessionMessage] = [], compaction: AgentHostCompaction? = nil) -> AgentHostSessionSnapshotResult {

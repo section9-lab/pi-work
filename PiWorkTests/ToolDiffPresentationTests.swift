@@ -1,5 +1,5 @@
-import XCTest
 @testable import PiWork
+import XCTest
 
 final class ToolDiffPresentationTests: XCTestCase {
     func testReplacementPreservesContext() {

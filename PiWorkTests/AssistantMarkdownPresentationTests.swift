@@ -1,8 +1,8 @@
 import AppKit
 import MarkdownUI
+@testable import PiWork
 import SwiftUI
 import XCTest
-@testable import PiWork
 
 @MainActor
 final class AssistantMarkdownPresentationTests: XCTestCase {

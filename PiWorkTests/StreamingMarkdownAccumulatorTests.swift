@@ -1,6 +1,6 @@
 import MarkdownUI
-import XCTest
 @testable import PiWork
+import XCTest
 
 final class StreamingMarkdownAccumulatorTests: XCTestCase {
     func testIncrementalContentMatchesFullParseForStableDocuments() {

@@ -1,6 +1,6 @@
-import Foundation
-import Combine
 import AppKit
+import Combine
+import Foundation
 
 struct SkillsCatalogItem: Codable, Equatable, Identifiable {
     let source: String

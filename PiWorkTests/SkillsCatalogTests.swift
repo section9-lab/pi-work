@@ -1,5 +1,5 @@
-import XCTest
 @testable import PiWork
+import XCTest
 
 final class SkillsCatalogTests: XCTestCase {
     func testSkillsCatalogFeatureHasDedicatedModelAndView() throws {

@@ -1,10 +1,10 @@
 import AppKit
 import ImageIO
 import ObjectiveC
+@testable import PiWork
 import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
-@testable import PiWork
 
 final class SessionComposerTests: XCTestCase {
     func testRunningMessageBehaviorDefaultsToFollowUpAndPersistsSelection() {

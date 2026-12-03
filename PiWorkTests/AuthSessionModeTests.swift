@@ -1,6 +1,6 @@
 import Foundation
-import XCTest
 @testable import PiWork
+import XCTest
 
 /// In-memory stand-in for the Keychain so tests never touch the real one.
 final class InMemoryTokenStore: AuthTokenStoring {

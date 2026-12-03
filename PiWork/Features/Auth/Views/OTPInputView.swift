@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 /// 6-digit one-time-code input with the standard "boxes that auto-advance"
 /// behavior. Pasting a 6-digit string anywhere in the row fills the whole

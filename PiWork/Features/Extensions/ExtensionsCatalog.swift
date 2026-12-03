@@ -1,5 +1,5 @@
-import Foundation
 import Combine
+import Foundation
 
 enum PiPackageType: String, CaseIterable, Codable {
     case extensionPackage = "extension"

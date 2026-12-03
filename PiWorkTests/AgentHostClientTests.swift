@@ -1,6 +1,6 @@
 import Darwin
-import XCTest
 @testable import PiWork
+import XCTest
 
 final class AgentHostClientTests: XCTestCase {
     func testSystemPathMergePreservesInheritedPriorityAndFallsBack() {

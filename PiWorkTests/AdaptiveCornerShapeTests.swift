@@ -1,6 +1,6 @@
+@testable import PiWork
 import SwiftUI
 import XCTest
-@testable import PiWork
 
 final class AdaptiveCornerShapeTests: XCTestCase {
     @MainActor

@@ -1,7 +1,7 @@
 import AppKit
 import Combine
-import XCTest
 @testable import PiWork
+import XCTest
 
 @MainActor
 final class TranscriptPresentationTests: XCTestCase {

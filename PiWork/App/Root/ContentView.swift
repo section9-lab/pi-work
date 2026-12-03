@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 private struct DraftPreparation: Identifiable, Equatable {
     let id = UUID()

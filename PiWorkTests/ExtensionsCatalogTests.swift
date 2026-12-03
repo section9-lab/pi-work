@@ -1,6 +1,6 @@
-import XCTest
-import SwiftUI
 @testable import PiWork
+import SwiftUI
+import XCTest
 
 final class ExtensionsCatalogTests: XCTestCase {
     func testPackageUpdateControlsLiveInSettingsNotTheCatalog() throws {
