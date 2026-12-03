@@ -57,7 +57,7 @@ final class AppAnalytics: ObservableObject {
         // Anonymous device metrics do not need Mixpanel People profiles.
         instance.identify(distinctId: installationID, usePeople: false)
         client = instance
-        instance.track(event: "App Launched")
+        instance.track(event: AnalyticsEventName.appLaunched.rawValue)
         instance.flush()
     }
 
@@ -68,7 +68,10 @@ final class AppAnalytics: ObservableObject {
         else { return }
         // Refresh regional hints when settings change while the app remains open.
         client.registerSuperProperties(commonProperties)
-        client.track(event: "Daily Active", properties: ["activity_date": day])
+        client.track(
+            event: AnalyticsEventName.dailyActive.rawValue,
+            properties: [AnalyticsPropertyName.activityDate.rawValue: day]
+        )
         client.flush()
     }
 
@@ -102,15 +105,18 @@ final class AppAnalytics: ObservableObject {
             properties[key] = value
         }
         let appProperties: Properties = [
-            "app_id": Self.appID,
-            "app_name": "pi-work",
-            "app_version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
-                as? String ?? "unknown",
-            "build_number": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-                ?? "unknown",
-            "platform": "macOS",
-            "environment": Self.environment,
-            "macos_version": Foundation.ProcessInfo.processInfo.operatingSystemVersionString,
+            AnalyticsPropertyName.appID.rawValue: Self.appID,
+            AnalyticsPropertyName.appName.rawValue: "pi-work",
+            AnalyticsPropertyName.appVersion.rawValue: Bundle.main.object(
+                forInfoDictionaryKey: "CFBundleShortVersionString"
+            ) as? String ?? "unknown",
+            AnalyticsPropertyName.buildNumber.rawValue: Bundle.main.object(
+                forInfoDictionaryKey: "CFBundleVersion"
+            ) as? String ?? "unknown",
+            AnalyticsPropertyName.platform.rawValue: "macOS",
+            AnalyticsPropertyName.environment.rawValue: Self.environment,
+            AnalyticsPropertyName.macOSVersion.rawValue:
+                Foundation.ProcessInfo.processInfo.operatingSystemVersionString,
         ]
         return properties.merging(appProperties) { _, appValue in appValue }
     }

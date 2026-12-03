@@ -114,6 +114,18 @@ struct AnalyticsStateTests {
         precondition(context.language == "zh")
     }
 
+    func eventNamesAreAllowlisted() {
+        precondition(Set(AnalyticsEventName.allCases.map(\.rawValue)) == ["App Launched", "Daily Active"])
+    }
+
+    func propertyNamesAreAllowlisted() {
+        precondition(Set(AnalyticsPropertyName.allCases) == AnalyticsPropertyName.published)
+        precondition(
+            Set(AnalyticsRegionContext().properties.keys)
+                == Set(AnalyticsPropertyName.regionContext.map(\.rawValue))
+        )
+    }
+
     func regionalContextContainsOnlyCoarseSettings() {
         let context = AnalyticsRegionContext(
             locale: Locale(identifier: "fr_FR"), preferredLanguages: [], timeZone: .gmt
@@ -156,6 +168,8 @@ struct AnalyticsStateTests {
         checks.ambiguousSettingsRemainUnknown()
         checks.languageDoesNotOverrideRegion()
         checks.regionalContextContainsOnlyCoarseSettings()
-        print("PASS: 11 anonymous analytics scenarios")
+        checks.eventNamesAreAllowlisted()
+        checks.propertyNamesAreAllowlisted()
+        print("PASS: 13 anonymous analytics scenarios")
     }
 }

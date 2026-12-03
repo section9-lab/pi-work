@@ -1,5 +1,37 @@
 import Foundation
 
+/// The only event names this app sends. Keeping them in one enum makes the
+/// analytics contract reviewable and prevents ad-hoc event names from spreading.
+enum AnalyticsEventName: String, CaseIterable {
+    case appLaunched = "App Launched"
+    case dailyActive = "Daily Active"
+}
+
+/// The only property names this app sends. `regionContext` and `appContext`
+/// are the explicit allowlists; `allCases` must equal their union.
+enum AnalyticsPropertyName: String, CaseIterable {
+    case activityDate = "activity_date"
+    case appID = "app_id"
+    case appName = "app_name"
+    case appVersion = "app_version"
+    case buildNumber = "build_number"
+    case platform = "platform"
+    case environment = "environment"
+    case macOSVersion = "macos_version"
+    case deviceRegionCountry = "device_region_country"
+    case deviceLanguage = "device_language"
+    case deviceTimezone = "device_timezone"
+    case regionSource = "region_source"
+
+    static let regionContext: Set<AnalyticsPropertyName> = [
+        .deviceRegionCountry, .deviceLanguage, .deviceTimezone, .regionSource,
+    ]
+    static let appContext: Set<AnalyticsPropertyName> = [
+        .appID, .appName, .appVersion, .buildNumber, .platform, .environment, .macOSVersion,
+    ]
+    static let published: Set<AnalyticsPropertyName> = regionContext.union(appContext).union([.activityDate])
+}
+
 /// Local bookkeeping only. No hardware identifiers or conversation data are read.
 @MainActor
 final class AnalyticsState {
@@ -73,10 +105,10 @@ struct AnalyticsRegionContext {
 
     var properties: [String: String] {
         [
-            "device_region_country": countrySetting,
-            "device_language": language,
-            "device_timezone": timeZoneIdentifier,
-            "region_source": countrySetting == "unknown" ? "unknown" : "system_region_setting",
+            AnalyticsPropertyName.deviceRegionCountry.rawValue: countrySetting,
+            AnalyticsPropertyName.deviceLanguage.rawValue: language,
+            AnalyticsPropertyName.deviceTimezone.rawValue: timeZoneIdentifier,
+            AnalyticsPropertyName.regionSource.rawValue: countrySetting == "unknown" ? "unknown" : "system_region_setting",
         ]
     }
 }
