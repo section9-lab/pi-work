@@ -734,8 +734,7 @@ final class AssistantMarkdownPresentation: ObservableObject {
     /// renders immediately, so a pending revision that differs from
     /// `renderedText` is always a streaming one.
     private var pendingIsStreaming = false
-    private var renderTask: Task<Void, Never>?
-    private let delayNanoseconds: UInt64
+    private let reveal: StreamRevealClock
     private var streamingAccumulator = StreamingMarkdownAccumulator()
     private var segmenter = StreamingMarkdownSegmenter()
     private var sourceSubscription: AnyCancellable?
@@ -745,12 +744,16 @@ final class AssistantMarkdownPresentation: ObservableObject {
     init(text: String, delayNanoseconds: UInt64 = 200_000_000) {
         renderedText = text
         pendingText = text
-        self.delayNanoseconds = delayNanoseconds
+        let drainTime = Double(max(1, delayNanoseconds)) / 1_000_000_000
+        reveal = StreamRevealClock(initialText: text, drainTime: drainTime)
         content = AssistantMarkdownCache.content(for: text)
         if AssistantMarkdownRendering.usesSegments {
             // Completed and historical messages never streamed through
             // `render(cache:)`, so their single segment has to be seeded here.
             segments = [StreamingMarkdownSegment(id: 0, content: content)]
+        }
+        reveal.onAdvance = { [weak self] visible in
+            self?.render(text: visible, cache: false)
         }
         #if DEBUG || TRANSCRIPT_ACCEPTANCE
         AssistantMarkdownDiagnostics.register(self)
@@ -784,23 +787,19 @@ final class AssistantMarkdownPresentation: ObservableObject {
         pendingText = text
         pendingIsStreaming = isStreaming
         guard isStreaming else {
-            cancel()
-            render(cache: true)
+            reveal.stop()
+            render(text: text, cache: true)
             return
         }
         guard renderAllowed?() ?? true else {
-            cancel()
+            reveal.stop()
             return
         }
-        guard text != renderedText, renderTask == nil else { return }
-        // Do not restart the timer for every token (which could starve rendering).
-        renderTask = Task { [weak self, delayNanoseconds] in
-            do {
-                try await Task.sleep(nanoseconds: delayNanoseconds)
-            } catch { return }
-            guard let self, !Task.isCancelled else { return }
-            self.renderTask = nil
-            self.render(cache: false)
+        // The reveal clock owns the cadence. A new Host batch only changes the
+        // destination; completed blocks never see a timestamp-driven full
+        // reparse.
+        if text != reveal.targetText || !reveal.isRunning {
+            reveal.setTarget(text)
         }
     }
 
@@ -810,22 +809,21 @@ final class AssistantMarkdownPresentation: ObservableObject {
     func resumeIfVisible() {
         guard pendingIsStreaming, pendingText != renderedText else { return }
         guard renderAllowed?() ?? true else { return }
-        update(text: pendingText, isStreaming: true)
+        reveal.setTarget(pendingText)
     }
 
     func cancel() {
-        renderTask?.cancel()
-        renderTask = nil
+        reveal.stop()
     }
 
-    private func render(cache: Bool) {
-        guard pendingText != renderedText else { return }
-        if cache || pendingText.count < renderedText.count { resetToken &+= 1 }
-        renderedText = pendingText
+    private func render(text: String, cache: Bool) {
+        guard text != renderedText else { return }
+        if cache || text.count < renderedText.count { resetToken &+= 1 }
+        renderedText = text
         if cache {
             streamingAccumulator.reset()
             segmenter.reset()
-            content = AssistantMarkdownCache.content(for: pendingText)
+            content = AssistantMarkdownCache.content(for: text)
             if AssistantMarkdownRendering.usesSegments {
                 // Completion keeps one exact parse so the final state is
                 // identical to the whole-document path.
@@ -833,10 +831,10 @@ final class AssistantMarkdownPresentation: ObservableObject {
             }
         } else if AssistantMarkdownRendering.usesSegments {
             // Parse only the growing tail; completed blocks stay frozen.
-            segments = segmenter.segments(for: pendingText)
+            segments = segmenter.segments(for: text)
         } else {
             // Parse only the growing tail; completed blocks are frozen.
-            content = streamingAccumulator.content(for: pendingText)
+            content = streamingAccumulator.content(for: text)
         }
     }
 }

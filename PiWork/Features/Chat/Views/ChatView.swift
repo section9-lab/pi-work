@@ -5105,6 +5105,7 @@ private struct AssistantThinkingView: View {
 
     @State private var isExpanded: Bool
     @State private var isHeaderHovered = false
+    @StateObject private var reveal = ThinkingRevealPresentation()
 
     init(thinking: SessionThinkingRecord) {
         self.thinking = thinking
@@ -5156,7 +5157,7 @@ private struct AssistantThinkingView: View {
 
             if isExpanded,
                !thinking.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(thinkingMarkdown)
+                Text(reveal.displayed)
                     .font(.system(size: 13))
                     .foregroundStyle(Color.primary.opacity(0.62))
                     .lineSpacing(3)
@@ -5172,6 +5173,19 @@ private struct AssistantThinkingView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear(perform: updateReveal)
+        .onChange(of: thinking.text) { _ in updateReveal() }
+        .onChange(of: thinking.state) { _ in updateReveal() }
+        .onChange(of: isExpanded) { _ in updateReveal() }
+        .onDisappear { reveal.cancel() }
+    }
+
+    private func updateReveal() {
+        guard isExpanded else {
+            reveal.cancel()
+            return
+        }
+        reveal.update(text: thinking.text, isStreaming: thinking.state == .running)
     }
 
     @ViewBuilder
@@ -5191,13 +5205,6 @@ private struct AssistantThinkingView: View {
     /// Reasoning arrives as light markdown (`**step**`, inline code, links).
     /// Inline-only parsing keeps the paragraph structure while rendering the
     /// emphasis markers instead of showing them literally.
-    private var thinkingMarkdown: AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(
-            interpretedSyntax: .inlineOnlyPreservingWhitespace
-        )
-        return (try? AttributedString(markdown: thinking.text, options: options))
-            ?? AttributedString(thinking.text)
-    }
 
     private func toggleExpansion() {
         isExpanded.toggle()

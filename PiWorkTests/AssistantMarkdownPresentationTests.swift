@@ -6,6 +6,18 @@ import XCTest
 
 @MainActor
 final class AssistantMarkdownPresentationTests: XCTestCase {
+
+    func testThinkingRevealAdvancesToTheParsedTargetAndFlushesOnCompletion() async throws {
+        let reveal = ThinkingRevealPresentation(drainTime: 0.02)
+        reveal.update(text: "**thinking** text", isStreaming: true)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(String(reveal.displayed.characters), "thinking text")
+
+        reveal.update(text: "done", isStreaming: false)
+        XCTAssertEqual(String(reveal.displayed.characters), "done")
+        reveal.cancel()
+    }
+
     func testContinuousStreamingCoalescesAndRendersTheLatestText() async throws {
         let presentation = AssistantMarkdownPresentation(text: "", delayNanoseconds: 30_000_000)
         for index in 1...20 {
