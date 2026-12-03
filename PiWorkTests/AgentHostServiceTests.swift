@@ -1,5 +1,5 @@
-import XCTest
 @testable import PiWork
+import XCTest
 
 final class AgentHostServiceTests: XCTestCase {
     func testCoreCapabilitiesDoNotRequirePiWorkExtensions() {
@@ -597,6 +597,36 @@ final class AgentHostServiceTests: XCTestCase {
         XCTAssertTrue(written.isEmpty)
     }
 
+    func testEveryPrivateCapabilityIsGatedBeforeWriting() async throws {
+        let markerURL = temporaryURL("all-private-capability-marker")
+        let initResponse = #"{"jsonrpc":"2.0","id":"__pi_work_initialize__","result":{"protocolVersion":1,"agentCapabilities":{},"authMethods":[]}}"#
+        let script = "IFS= read -r _; printf '%s\\n' '\(initResponse)'; cat > '\(markerURL.path)'"
+        let service = AgentHostService(
+            executableURL: URL(fileURLWithPath: "/bin/sh"),
+            arguments: ["-c", script],
+            handshakeTimeout: 1
+        )
+
+        _ = try await service.start()
+        for capability in AgentHostPiWorkCapability.allCases {
+            do {
+                _ = try await service.request(
+                    method: capability.rawValue,
+                    params: EmptyRequestParameters(),
+                    as: EmptyResponse.self
+                )
+                XCTFail("\(capability.rawValue) must be rejected when its capability is not advertised")
+            } catch AgentHostServiceError.missingPiWorkCapability(let actual) {
+                XCTAssertEqual(actual, capability)
+            }
+        }
+        await service.stop()
+
+        let written = (try? String(contentsOf: markerURL, encoding: .utf8)) ?? ""
+        XCTAssertTrue(written.isEmpty, "No gated request may reach the host")
+        try? FileManager.default.removeItem(at: markerURL)
+    }
+
     private func temporaryURL(_ prefix: String) -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("pi-work-\(prefix)-\(UUID().uuidString)")
     }
@@ -613,4 +643,7 @@ final class AgentHostServiceTests: XCTestCase {
             + "\"authMethods\":[],\"_meta\":{\"piVersion\":\"0.84.1\",\"piWorkExtensions\":true,"
             + "\"capabilities\":[\(capabilitiesJSON)]}}}"
     }
+
+    private struct EmptyRequestParameters: Encodable {}
+    private struct EmptyResponse: Decodable {}
 }
