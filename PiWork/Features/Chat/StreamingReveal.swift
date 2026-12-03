@@ -15,24 +15,31 @@ final class StreamRevealClock {
     var drainTime: TimeInterval
     var maxCharInterval: TimeInterval
     var maxCharsPerFrame: Int
+    /// Text is revealed every frame, but the parsed/committed prefix is
+    /// published at most this often. Markdown layout needs this budget on
+    /// slower Intel machines; the reveal still feels continuous.
+    var minCommitInterval: TimeInterval
     var onAdvance: ((String) -> Void)?
     var onFinished: (() -> Void)?
 
     private var timer: Timer?
     private var lastTick = Date()
+    private var lastCommit = Date.distantPast
     private var needsReset = false
 
     init(
         initialText: String = "",
         drainTime: TimeInterval = 0.25,
         maxCharInterval: TimeInterval = 0.005,
-        maxCharsPerFrame: Int = 200
+        maxCharsPerFrame: Int = 200,
+        minCommitInterval: TimeInterval = 0
     ) {
         displayedText = initialText
         targetText = initialText
         self.drainTime = drainTime
         self.maxCharInterval = maxCharInterval
         self.maxCharsPerFrame = max(1, maxCharsPerFrame)
+        self.minCommitInterval = max(0, minCommitInterval)
     }
 
     var isRunning: Bool { timer != nil }
@@ -105,6 +112,7 @@ final class StreamRevealClock {
         if needsReset {
             needsReset = false
             displayedText = ""
+            lastCommit = now
             onAdvance?("")
         }
         let remaining = targetText.count - displayedText.count
@@ -120,8 +128,12 @@ final class StreamRevealClock {
             max(1, Int(elapsed / max(perCharacter, 0.000_001)))
         )
         displayedText = String(targetText.prefix(displayedText.count + chars))
-        onAdvance?(displayedText)
-        if displayedText.count == targetText.count {
+        let isComplete = displayedText.count == targetText.count
+        if isComplete || now.timeIntervalSince(lastCommit) >= minCommitInterval {
+            lastCommit = now
+            onAdvance?(displayedText)
+        }
+        if isComplete {
             stop()
             onFinished?()
         }
@@ -141,7 +153,7 @@ final class ThinkingRevealPresentation: ObservableObject {
     private let clock: StreamRevealClock
 
     init(drainTime: TimeInterval = 0.25) {
-        clock = StreamRevealClock(drainTime: drainTime)
+        clock = StreamRevealClock(drainTime: drainTime, minCommitInterval: 1.0 / 60.0)
         clock.onAdvance = { [weak self] text in
             guard let self else { return }
             displayed = Self.prefix(targetAttributed, characters: text.count)

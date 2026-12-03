@@ -745,7 +745,12 @@ final class AssistantMarkdownPresentation: ObservableObject {
         renderedText = text
         pendingText = text
         let drainTime = Double(max(1, delayNanoseconds)) / 1_000_000_000
-        reveal = StreamRevealClock(initialText: text, drainTime: drainTime)
+        reveal = StreamRevealClock(
+            initialText: text,
+            drainTime: drainTime,
+            maxCharsPerFrame: 160,
+            minCommitInterval: 1.0 / 30.0
+        )
         content = AssistantMarkdownCache.content(for: text)
         if AssistantMarkdownRendering.usesSegments {
             // Completed and historical messages never streamed through
