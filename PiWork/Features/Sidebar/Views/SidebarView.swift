@@ -359,6 +359,15 @@ private extension View {
             self
         }
     }
+
+    /// Fills a row and makes its whole padded rectangle clickable. Must be
+    /// applied inside the button's label: padding or `contentShape` appended
+    /// after `.buttonStyle(.plain)` grows the layout box on macOS without
+    /// growing the hit-test region (see the note in `FolderRow`).
+    func sidebarRowHitArea() -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+    }
 }
 
 private struct SidebarSelectedRowSurface: View {
@@ -479,6 +488,7 @@ private struct NavRow: View, Equatable {
             .foregroundStyle(Color.primary.opacity(0.78))
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
+            .sidebarRowHitArea()
         }
         .buttonStyle(.plain)
         .sidebarSelectedRowBackground(isSelected, cornerRadius: 10)
@@ -545,6 +555,7 @@ private struct ChatSessionRow: View, Equatable {
             .foregroundStyle(Color.primary.opacity(0.78))
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
+            .sidebarRowHitArea()
         }
         .buttonStyle(.plain)
         .sidebarSelectedRowBackground(isSelected, cornerRadius: 10)
@@ -695,6 +706,7 @@ private struct WorkSessionRow: View, Equatable {
             .padding(.leading, 20)
             .padding(.trailing, 10)
             .padding(.vertical, 6)
+            .sidebarRowHitArea()
         }
         .buttonStyle(.plain)
         .sidebarSelectedRowBackground(isSelected, cornerRadius: 9)
@@ -822,6 +834,7 @@ private struct WorkSessionListToggleRow: View, Equatable {
             .padding(.leading, 20)
             .padding(.trailing, 10)
             .padding(.vertical, 6)
+            .sidebarRowHitArea()
         }
         .buttonStyle(.plain)
         .sidebarSelectedRowBackground(false, cornerRadius: 9)

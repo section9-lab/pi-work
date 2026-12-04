@@ -800,6 +800,36 @@ final class SidebarHoverActionsTests: XCTestCase {
         XCTAssertFalse(sessionRow.contains(".padding(.leading, 46)"))
     }
 
+    func testSidebarRowButtonsMakeTheirWholeRowClickable() throws {
+        let source = try sidebarSource()
+        let boundaries = [
+            ("private struct NavRow", "private struct SectionLabel"),
+            ("private struct ChatSessionRow", "private struct FolderRow"),
+            ("private struct WorkSessionRow", "private extension View"),
+            ("private struct WorkSessionListToggleRow", "private struct WorkSessionEmptyState"),
+        ]
+
+        for (start, end) in boundaries {
+            let row = try XCTUnwrap(
+                source.components(separatedBy: start).last?
+                    .components(separatedBy: end).first,
+                "Missing \(start)"
+            )
+            // Hit area must be part of the button's label, before .buttonStyle;
+            // afterwards macOS only grows the layout box, not the hit region.
+            let hitArea = try XCTUnwrap(row.range(of: ".sidebarRowHitArea()"))
+            let buttonStyle = try XCTUnwrap(row.range(of: ".buttonStyle(.plain)"))
+            XCTAssertLessThan(hitArea.lowerBound, buttonStyle.lowerBound, start)
+        }
+
+        let helper = try XCTUnwrap(
+            source.components(separatedBy: "func sidebarRowHitArea()").last?
+                .components(separatedBy: "private struct SidebarSelectedRowSurface").first
+        )
+        XCTAssertTrue(helper.contains("frame(maxWidth: .infinity"))
+        XCTAssertTrue(helper.contains("contentShape(Rectangle())"))
+    }
+
     func testProjectRowOnlyTogglesDisclosureUntilNewSessionIsRequested() throws {
         let source = try sidebarSource()
         let folderRow = try XCTUnwrap(
