@@ -53,12 +53,13 @@ class NativeDependencyConfigurationTests(unittest.TestCase):
         self.assertNotIn("DerivedData", action)
         self.assertNotIn("restore-keys:", action)
 
-    def test_default_branch_warms_the_same_action_for_both_release_architectures(self):
+    def test_default_branch_warms_the_same_action_the_release_uses(self):
         warmup = WARMUP.read_text()
         release = (ROOT / ".github/workflows/release-macos.yml").read_text()
         self.assertIn("branches: [main]", warmup)
         self.assertIn("workflow_dispatch:", warmup)
-        self.assertIn("macos-15-intel", warmup)
+        # Releases are arm64 only from 0.1.65 on, so only that runner is warmed.
+        self.assertNotIn("macos-15-intel", warmup)
         self.assertIn("runner: macos-15\n", warmup)
         self.assertIn("ci/Package.resolved", warmup)
         self.assertIn("scripts/prepare-swift-packages.sh", warmup)

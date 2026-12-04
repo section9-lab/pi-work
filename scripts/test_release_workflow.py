@@ -53,13 +53,15 @@ class ReleaseWorkflowTests(unittest.TestCase):
         )
         self.assertIn("<string>$(MARKETING_VERSION)</string>", info_plist)
 
-    def test_release_builds_native_arm64_and_x86_64_packages(self):
+    def test_release_builds_native_arm64_packages_only(self):
         workflow = self.workflow_text()
 
         self.assertIn("macos-15", workflow)
-        self.assertIn("macos-15-intel", workflow)
         self.assertIn("arch: arm64", workflow)
-        self.assertIn("arch: x86_64", workflow)
+        # Intel support was dropped in 0.1.65: the x86 test and package jobs
+        # were the slowest part of every release and are no longer built.
+        self.assertNotIn("macos-15-intel", workflow)
+        self.assertNotIn("x86_64", workflow)
 
     def test_validation_tests_and_archives_are_independent_release_gates(self):
         validation = self.job_text("validate")
@@ -73,8 +75,8 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertNotIn("Run application tests", packages)
         self.assertIn("strategy:", tests)
         self.assertIn("strategy:", packages)
-        self.assertIn("macos-15-intel", tests)
-        self.assertIn("macos-15-intel", packages)
+        self.assertNotIn("x86_64", tests)
+        self.assertNotIn("x86_64", packages)
         self.assertNotIn("needs:", tests)
         self.assertNotIn("needs:", packages)
         self.assertIn("Type-check Agent Host", validation)

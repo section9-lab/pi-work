@@ -37,11 +37,10 @@ Choose the matching file under **Assets** on the latest release page. In the fil
 | Your Mac | DMG installer |
 | --- | --- |
 | Apple Silicon — M-series chips | `PiWork-VERSION-macos-arm64.dmg` |
-| Intel Mac | `PiWork-VERSION-macos-x86_64.dmg` |
 
 [Browse all releases](https://github.com/section9-lab/pi-work/releases). Each release includes `SHA256SUMS.txt` to verify your download.
 
-Not sure which Mac you have? Open the Apple menu and choose **About This Mac**. If you see **Chip**, download the Apple Silicon version. If you see **Processor**, download the Intel version.
+PiWork is Apple Silicon only from 0.1.65 on. Open the Apple menu and choose **About This Mac**: if it shows **Processor** instead of **Chip**, this build will not run.
 
 ### Install
 

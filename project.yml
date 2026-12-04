@@ -9,6 +9,9 @@ settings:
   base:
     SWIFT_VERSION: 5.0
     MACOSX_DEPLOYMENT_TARGET: "13.0"
+    # Apple Silicon only from 0.1.65 on: the Intel test/package jobs were the
+    # slowest part of every release.
+    ARCHS: arm64
   configs:
     Debug:
       CODE_SIGN_STYLE: Manual

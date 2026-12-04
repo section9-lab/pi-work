@@ -36,8 +36,9 @@ of earlier releases. Subsequent updates use the in-app flow.
 
 ## Release integration
 
-The app loads `appcast-arm64.xml` or `appcast-x86_64.xml` from the latest GitHub
-Release. CI signs the final DMG and its architecture-specific feed with Ed25519.
+The app loads `appcast-arm64.xml` from the latest GitHub Release. From 0.1.65
+on the release pipeline builds arm64 only; CI signs the final DMG and its feed
+with Ed25519.
 Both feeds and DMGs are uploaded before the Release becomes public. The minimum
 system version in each feed is 13.0.0. `CFBundleVersion` follows
 `MARKETING_VERSION`, so Sparkle can compare successive app releases.

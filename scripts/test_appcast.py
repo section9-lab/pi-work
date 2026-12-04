@@ -39,18 +39,17 @@ class AppcastTests(unittest.TestCase):
                               + ([signature] if signature else []),
                               input=key or self.key, text=True, capture_output=True).returncode == 0
 
-    def test_both_architectures_publish_signed_archives_and_signed_feeds(self):
-        for architecture in ["arm64", "x86_64"]:
-            dmg, feed = self.generate(architecture)
-            item = ET.parse(feed).find("./channel/item")
-            enclosure = item.find("enclosure")
-            self.assertEqual(item.find(f"{{{appcast.SPARKLE}}}version").text, "0.1.16")
-            self.assertEqual(item.find(f"{{{appcast.SPARKLE}}}minimumSystemVersion").text, "13.0.0")
-            self.assertEqual(enclosure.attrib["length"], str(dmg.stat().st_size))
-            self.assertTrue(enclosure.attrib["url"].endswith(f"/v0.1.16/{dmg.name}"))
-            self.assertTrue(self.verify(dmg, enclosure.attrib[f"{{{appcast.SPARKLE}}}edSignature"]))
-            self.assertTrue(self.verify(feed))
-            self.assertIn("更新", item.find("description").text)
+    def test_arm64_archive_and_feed_are_signed(self):
+        dmg, feed = self.generate("arm64")
+        item = ET.parse(feed).find("./channel/item")
+        enclosure = item.find("enclosure")
+        self.assertEqual(item.find(f"{{{appcast.SPARKLE}}}version").text, "0.1.16")
+        self.assertEqual(item.find(f"{{{appcast.SPARKLE}}}minimumSystemVersion").text, "13.0.0")
+        self.assertEqual(enclosure.attrib["length"], str(dmg.stat().st_size))
+        self.assertTrue(enclosure.attrib["url"].endswith(f"/v0.1.16/{dmg.name}"))
+        self.assertTrue(self.verify(dmg, enclosure.attrib[f"{{{appcast.SPARKLE}}}edSignature"]))
+        self.assertTrue(self.verify(feed))
+        self.assertIn("更新", item.find("description").text)
 
     def test_modified_archive_is_rejected(self):
         dmg, feed = self.generate()

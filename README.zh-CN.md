@@ -37,11 +37,10 @@
 | Mac 类型 | DMG 安装包 |
 | --- | --- |
 | Apple Silicon — M 系列芯片 | `PiWork-VERSION-macos-arm64.dmg` |
-| Intel Mac | `PiWork-VERSION-macos-x86_64.dmg` |
 
 [查看所有版本](https://github.com/section9-lab/pi-work/releases)。每个版本还提供 `SHA256SUMS.txt`，用于校验下载文件。
 
-不确定自己的 Mac 类型？打开苹果菜单，选择**关于本机**。如果显示**芯片**，请选择 Apple Silicon 版；如果显示**处理器**，请选择 Intel 版。
+从 0.1.65 起只提供 Apple Silicon 版本。打开苹果菜单，选择**关于本机**：如果显示的是**处理器**而不是**芯片**，这个版本无法运行。
 
 ### 安装步骤
 

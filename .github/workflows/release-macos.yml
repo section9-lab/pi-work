@@ -94,9 +94,6 @@ jobs:
           - runner: macos-15
             arch: arm64
             suffix: arm64
-          - runner: macos-15-intel
-            arch: x86_64
-            suffix: x86_64
     runs-on: ${{ matrix.runner }}
 
     steps:
@@ -175,9 +172,6 @@ jobs:
           - runner: macos-15
             arch: arm64
             suffix: arm64
-          - runner: macos-15-intel
-            arch: x86_64
-            suffix: x86_64
     runs-on: ${{ matrix.runner }}
 
     steps:
@@ -271,10 +265,7 @@ jobs:
 
       - name: Verify packaged image support without build dependencies
         run: |
-          case "${{ matrix.arch }}" in
-            arm64) host_arch=arm64 ;;
-            x86_64) host_arch=x64 ;;
-          esac
+          host_arch=arm64
           host_path="$APP_PATH/Contents/Resources/AgentHost/$host_arch/pi-work-agent-host"
           test ! -x "$host_path"
           if grep -aFq "$GITHUB_WORKSPACE/AgentHost" "$host_path"; then
@@ -371,7 +362,7 @@ jobs:
           printf '%s\n' \
             '> **Warning:** These builds are ad-hoc signed and are not notarized by Apple. macOS will show a Gatekeeper warning on first launch.' \
             '' \
-            'This release contains separate native builds for Apple Silicon and Intel Macs. Verify downloads with SHA256SUMS.txt.' \
+            'This release is a native Apple Silicon (arm64) build. Verify the download with SHA256SUMS.txt.' \
             > dist/RELEASE_NOTES.md
           notes_path="docs/releases/${GITHUB_REF_NAME#v}.md"
           if [ -f "$notes_path" ]; then
