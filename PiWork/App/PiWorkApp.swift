@@ -19,7 +19,10 @@ struct PiWorkApp: App {
                 languageStore: languageStore,
                 updateController: updateController
             )
-                .onAppear { ForegroundUsageTracker.shared.start() }
+                .onAppear {
+                    ForegroundUsageTracker.shared.start()
+                    ScrollActivity.install()
+                }
                 .task {
 #if DEBUG
                     guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }

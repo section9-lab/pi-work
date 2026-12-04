@@ -19,6 +19,12 @@ final class StreamRevealClock {
     /// published at most this often. Markdown layout needs this budget on
     /// slower Intel machines; the reveal still feels continuous.
     var minCommitInterval: TimeInterval
+    /// Asked once per tick. While it returns true the clock keeps the visible
+    /// prefix where it is and time does not accumulate, so a scroll gesture
+    /// never makes the reveal burst afterwards. A commit is 10–12.4 ms of
+    /// Markdown layout; landing that inside a scroll tracking loop is what
+    /// makes scrolling stutter.
+    var isHeldBack: (() -> Bool)?
     var onAdvance: ((String) -> Void)?
     var onFinished: (() -> Void)?
 
@@ -109,6 +115,7 @@ final class StreamRevealClock {
         let now = Date()
         let elapsed = max(0, now.timeIntervalSince(lastTick))
         lastTick = now
+        if isHeldBack?() == true { return }
         if needsReset {
             needsReset = false
             displayedText = ""

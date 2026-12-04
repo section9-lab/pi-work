@@ -72,6 +72,96 @@ final class TranscriptIntegrationTests: XCTestCase {
             generationIndex: generation, phase: phase, contentType: .text, contentIndex: part,
             delta: phase == .delta ? delta : nil, content: phase == .end ? delta : nil, toolCall: nil))
     }
+    /// P0 for "scrolling stutters while a reply streams": a wheel gesture in
+    /// any view must keep Markdown commits out of the scroll's tracking loop,
+    /// and the held prefix must drain once the gesture ends.
+    func testScrollGestureHoldsTheStreamingReveal() async throws {
+        #if DEBUG || TRANSCRIPT_ACCEPTANCE
+        ScrollActivity.reset()
+        let checkpoint = AssistantMarkdownDiagnostics.checkpoint
+        let host = FakeAgentHost()
+        await host.setSnapshot(snapshot((0..<3).map { user("row-\($0)", "Question \($0)") }))
+        let store = SessionStore(service: host)
+        try await store.openSession(summary(), profile: .work, sessionDirectory: nil)
+        let view = surface(store)
+        defer { view.close(); ScrollActivity.reset() }
+        try await wait("Initial conversation did not mount") {
+            view.controller.view.layoutSubtreeIfNeeded()
+            return view.observer != nil
+        }
+
+        let body = (0..<90)
+            .map { "## Section \($0)\n\nParagraph \($0) needs real Markdown layout to commit.\n" }
+            .joined()
+        let chars = Array(body)
+        let chunkSize = 48
+        let chunks = stride(from: 0, to: chars.count, by: chunkSize)
+            .map { String(chars[$0..<min($0 + chunkSize, chars.count)]) }
+        await host.emit(.sessionStateChanged(.init(sessionId: "session-one", sequence: 1, turnId: "live", state: .running)))
+        let producer = Task.detached {
+            for (index, chunk) in chunks.enumerated() {
+                await host.emit(.sessionAssistantContent(.init(
+                    sessionId: "session-one", sequence: index + 2, turnId: "live",
+                    generationIndex: 0, phase: .delta, contentType: .text, contentIndex: 0,
+                    delta: chunk, content: nil, toolCall: nil
+                )))
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+            await host.emit(.sessionStateChanged(.init(
+                sessionId: "session-one", sequence: chunks.count + 2, turnId: "live", state: .idle
+            )))
+        }
+        defer { producer.cancel() }
+
+        func longestRenderedText() -> String {
+            AssistantMarkdownDiagnostics.renderedTexts(after: checkpoint)
+                .max { $0.count < $1.count } ?? ""
+        }
+        try await wait("streaming text never reached the Markdown renderer", timeout: 20) {
+            keepTail(view)
+            return !longestRenderedText().isEmpty
+        }
+
+        let scroll = try XCTUnwrap(view.observer?.enclosingScrollView, "no transcript scroll view")
+        let window = try XCTUnwrap(scroll.window)
+        let point = scroll.convert(CGPoint(x: 5, y: 5), to: nil)
+
+        func driveGesture(for seconds: TimeInterval) async throws {
+            let deadline = Date().addingTimeInterval(seconds)
+            while Date() < deadline, store.records["session-one"]?.runState == .running {
+                view.observer?.handleScrollWheel(TestPhaseLessScrollWheelEvent(window: window, point: point))
+                keepTail(view)
+                try await Task.sleep(nanoseconds: 16_000_000)
+            }
+        }
+
+        // One in-flight commit may land right after the first event; sample the
+        // held prefix after it, then prove it does not move for the gesture.
+        try await driveGesture(for: 0.12)
+        let held = longestRenderedText()
+        try await driveGesture(for: 0.4)
+
+        XCTAssertTrue(ScrollActivity.isActive, "wheel events must register as a gesture")
+        XCTAssertEqual(
+            store.records["session-one"]?.runState, .running,
+            "the reply finished before the gesture ended; the fixture is too short"
+        )
+        XCTAssertEqual(
+            longestRenderedText(), held,
+            "the reveal must hold its prefix while a scroll gesture is in flight"
+        )
+
+        ScrollActivity.reset()
+        try await wait("the reveal did not resume after the gesture", timeout: 10) {
+            keepTail(view)
+            return longestRenderedText() != held
+        }
+        await store.stop()
+        #else
+        throw XCTSkip("Run Release acceptance with -DTRANSCRIPT_ACCEPTANCE to inspect the streaming reveal gate")
+        #endif
+    }
+
     private func wait(_ description: String, timeout: Double = 5,
                       until condition: @MainActor () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(timeout)

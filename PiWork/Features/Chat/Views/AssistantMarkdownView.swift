@@ -760,6 +760,10 @@ final class AssistantMarkdownPresentation: ObservableObject {
         reveal.onAdvance = { [weak self] visible in
             self?.render(text: visible, cache: false)
         }
+        // A scroll gesture in any view of the window means the reader is not
+        // looking at the tail; holding the prefix keeps 10–12.4 ms Markdown
+        // commits out of the scroll's tracking loop and drains after it ends.
+        reveal.isHeldBack = { ScrollActivity.isActive }
         #if DEBUG || TRANSCRIPT_ACCEPTANCE
         AssistantMarkdownDiagnostics.register(self)
         #endif

@@ -2574,6 +2574,9 @@ final class TranscriptUserScrollObserverView: NSView {
               let scrollView = observedScrollView, let window = scrollView.window,
               event.window === window,
               scrollView.bounds.contains(scrollView.convert(event.locationInWindow, from: nil)) else { return }
+        // Note the gesture before any early return: a wheel over the sidebar is
+        // still a gesture, and the streaming reveal must hold for it too.
+        ScrollActivity.note()
         if let content = window.contentView,
            isOverOtherScrollView(in: content, point: event.locationInWindow, excluding: scrollView) { return }
         beginUserScroll(direction: event.scrollingDeltaY > 0 ? -1 : 1, scrollView: scrollView)
