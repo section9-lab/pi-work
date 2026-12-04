@@ -1062,7 +1062,7 @@ final class SessionStoreTests: XCTestCase {
         for _ in 0..<4 {
             let previousFirst = viewport.frames.keys.compactMap { Int($0.replacingOccurrences(of: "row-", with: "")) }.min() ?? 500
             scrollHistoryToTop(fixture)
-            for _ in 0..<100 {
+            for _ in 0..<250 {
                 try await Task.sleep(nanoseconds: 20_000_000)
                 let first = viewport.frames.keys.compactMap { Int($0.replacingOccurrences(of: "row-", with: "")) }.min() ?? 500
                 if first < previousFirst { break }
@@ -1168,9 +1168,11 @@ final class SessionStoreTests: XCTestCase {
 
     private func waitForHistoryWindow(_ fixture: HistoryFixture, previousIDs: Set<String>) async throws {
         // Warmed-up runners apply the fixed history window immediately; cold or
-        // busy Intel runners can take over ten seconds. Waiting is cheaper than
-        // a flaky release gate.
-        for _ in 0..<600 {
+        // busy runners have been observed taking 19 s on CI. The budget is 30 s
+        // (1500 × 20 ms) so a cold first iteration fails on behaviour, not on
+        // scheduling. The message carries the measurements needed next time.
+        let started = Date()
+        for _ in 0..<1500 {
             try await Task.sleep(nanoseconds: 20_000_000)
             fixture.window.contentView?.layoutSubtreeIfNeeded()
             let ids = Set(fixture.observer.viewport?.frames.keys.map { $0 } ?? [])
@@ -1180,7 +1182,14 @@ final class SessionStoreTests: XCTestCase {
                 return
             }
         }
-        XCTFail("Scrolling to the top did not change the historical window")
+        let elapsed = Date().timeIntervalSince(started)
+        let frames = fixture.observer.viewport?.frames.count ?? 0
+        let height = fixture.scroll.documentView?.bounds.height ?? 0
+        XCTFail(
+            "Scrolling to the top did not change the historical window after "
+                + String(format: "%.1f s", elapsed)
+                + " (frames=\(frames), previous=\(previousIDs.count), height=\(height))"
+        )
     }
 
     /// Waits until two consecutive layout passes report identical frames, so
