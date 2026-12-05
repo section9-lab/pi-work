@@ -2,7 +2,7 @@ import { expect, mock, test } from "bun:test";
 
 let oauthRegistrationCount = 0;
 
-mock.module("@earendil-works/pi-ai/bun-oauth", () => ({
+await mock.module("@earendil-works/pi-ai/bun-oauth", () => ({
   registerBunOAuthFlows: () => {
     oauthRegistrationCount += 1;
   },

@@ -9,7 +9,7 @@ import {
   type McpServerConfig,
   type McpServerEntry,
 } from "@earendil-works/pi-coding-agent";
-import { AccessController, AccessPolicyError } from "./access-policy.ts";
+import { type AccessController, AccessPolicyError } from "./access-policy.ts";
 import {
   createDefaultTransport, createMcpToolName, FileAuthStorageBackend, isMcpToolName, loadMcpConfig,
   McpOAuthCredentialStore, McpServerConnection, mcpNamespace, signInMcpServer,
@@ -52,37 +52,53 @@ function parseJSON(value: string): JSONObject {
   return parsed;
 }
 function toolsSnapshot(server: string, tools: McpServerConnection["tools"]): McpToolSnapshot[] {
+  // Count default names once; the predicate below runs per tool and must stay O(1).
   const names = tools.map((tool) => createMcpToolName(server, tool.name));
+  const nameCounts = new Map<string, number>();
+  for (const name of names) nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
   return tools.map((tool) => ({ name: tool.name,
-    callName: createMcpToolName(server, tool.name, (name) => names.filter((candidate) => candidate === name).length > 1),
+    callName: createMcpToolName(server, tool.name, (name) => (nameCounts.get(name) ?? 0) > 1),
     description: tool.description ?? "", readOnly: tool.annotations?.readOnlyHint === true }));
+}
+/** Views any value as a plain JSON object without asserting its shape. */
+function propertyBag(value: unknown): JSONObject | undefined {
+  return object(value) ? value : undefined;
 }
 // All env/header values are private, including ordinary-looking values. A
 // placeholder round-trips the original secret without returning it to the UI.
+// Both helpers return new objects: the parsed configuration is never mutated.
 function redact(config: McpServerConfig): string {
-  const value = structuredClone(config) as unknown as JSONObject;
+  const source = propertyBag(config);
+  if (!source) return JSON.stringify(config, null, 2);
+  const redacted: JSONObject = { ...source };
   for (const key of ["env", "headers"]) {
-    if (object(value[key])) value[key] = Object.fromEntries(Object.keys(value[key]).map((name) => [name, storedSecret]));
+    const values = propertyBag(source[key]);
+    if (values) redacted[key] = Object.fromEntries(Object.keys(values).map((name) => [name, storedSecret]));
   }
-  if (object(value.oauth) && value.oauth.clientSecret) value.oauth.clientSecret = storedSecret;
-  return JSON.stringify(value, null, 2);
+  const oauth = propertyBag(source.oauth);
+  if (oauth?.clientSecret) redacted.oauth = { ...oauth, clientSecret: storedSecret };
+  return JSON.stringify(redacted, null, 2);
 }
 function restoreSecrets(value: JSONObject, previous?: McpServerConfig): JSONObject {
-  const old = previous as unknown as JSONObject | undefined;
+  const old = propertyBag(previous);
+  const restored: JSONObject = { ...value };
   for (const key of ["env", "headers"]) {
-    if (!object(value[key])) continue;
-    for (const [name, entry] of Object.entries(value[key])) {
-      if (entry !== storedSecret) continue;
-      const previousValues = old?.[key];
-      if (!object(previousValues) || typeof previousValues[name] !== "string") throw new Error("Replace the stored-secret placeholder with a value");
-      value[key][name] = previousValues[name];
-    }
+    const current = propertyBag(value[key]);
+    if (!current) continue;
+    const previousValues = old ? propertyBag(old[key]) : undefined;
+    restored[key] = Object.fromEntries(Object.entries(current).map(([name, entry]) => {
+      if (entry !== storedSecret) return [name, entry] as const;
+      if (!previousValues || typeof previousValues[name] !== "string") throw new Error("Replace the stored-secret placeholder with a value");
+      return [name, previousValues[name]] as const;
+    }));
   }
-  if (object(value.oauth) && value.oauth.clientSecret === storedSecret) {
-    if (!old || !object(old.oauth) || typeof old.oauth.clientSecret !== "string") throw new Error("OAuth client secret is missing");
-    value.oauth.clientSecret = old.oauth.clientSecret;
+  const oauth = propertyBag(value.oauth);
+  if (oauth?.clientSecret === storedSecret) {
+    const previousOauth = old ? propertyBag(old.oauth) : undefined;
+    if (!previousOauth || typeof previousOauth.clientSecret !== "string") throw new Error("OAuth client secret is missing");
+    restored.oauth = { ...oauth, clientSecret: previousOauth.clientSecret };
   }
-  return value;
+  return restored;
 }
 function validated(name: string, value: unknown): McpServerConfig {
   const result = validateMcpServerConfig(name, value);
@@ -275,6 +291,7 @@ export class McpCoordinator {
     this.authAbort = abort;
     this.auth = { name, state: "authorizing" };
     // Return immediately so the native client can poll, open the browser and cancel.
+    const oauthUrl = connection.oauthUrl;
     const operation = (async () => {
       const deadline = setTimeout(() => abort.abort(), 5 * 60_000);
       const cancelConnection = () => { void connection.close(); };
@@ -284,7 +301,7 @@ export class McpCoordinator {
         // metadata URL or request an additional scope. Preserve that discovery.
         try { await connection.getClient(); } catch { /* OAuth-required is expected */ }
         await signInMcpServer({
-          serverUrl: connection.oauthUrl!, store: this.credentials.forServer(name, connection.oauthUrl!),
+          serverUrl: oauthUrl, store: this.credentials.forServer(name, oauthUrl),
           settings: connection.oauthSettings(), challenge: connection.challenge, signal: abort.signal,
           prompt: {
             showAuthorizationUrl: (url) => { this.auth = { name, state: "authorizing", url: url.href }; },
@@ -393,7 +410,11 @@ export class McpCoordinator {
         requests.delete(String(message.id));
         if (request?.method === "initialize") snapshot.status = "connected";
         if (request?.method === "tools/list" && object(message.result) && Array.isArray(message.result.tools)) {
-          const tools = message.result.tools.filter(object).filter((tool) => typeof tool.name === "string") as unknown as McpServerConnection["tools"];
+          // Upstream tool records arrive as JSON; the connection type is the
+          // pinned SDK's shape, which cannot be inferred from the wire payload.
+          // eslint-disable-next-line no-restricted-syntax -- documented SDK boundary
+          const tools = message.result.tools.filter(object)
+            .filter((tool) => typeof tool.name === "string") as unknown as McpServerConnection["tools"];
           listedTools = request.firstPage ? tools : [...listedTools, ...tools];
           snapshot.tools = toolsSnapshot(entry.name, listedTools);
         }

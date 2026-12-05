@@ -59,7 +59,7 @@ async function startHost(environment: Record<string, string> = {}, clientCapabil
     env: { ...Bun.env, HOME: root, PI_WORK_AGENT_DIR: root, PI_CODING_AGENT_DIR: root, PI_WORK_AUTH_PATH: join(root, "auth.json"), ...environment },
   }) as HostProcess;
   const lines = new JSONLineReader(child.stdout.getReader());
-  child.stdin.write(`${JSON.stringify({
+  await child.stdin.write(`${JSON.stringify({
     jsonrpc: "2.0",
     id: "initialize-1",
     method: "initialize",
@@ -90,7 +90,7 @@ async function startHost(environment: Record<string, string> = {}, clientCapabil
 }
 
 async function stopHost(child: HostProcess, root: string): Promise<void> {
-  child.stdin.end();
+  await child.stdin.end();
   const deadline = setTimeout(() => child.kill(), 3000);
   try { await child.exited; }
   finally { clearTimeout(deadline); rmSync(root, { recursive: true, force: true }); }
@@ -102,7 +102,7 @@ describe("ACP agent host process", () => {
     try {
       const cwd = join(root, "workspace");
       mkdirSync(cwd);
-      child.stdin.write(`${JSON.stringify({
+      await child.stdin.write(`${JSON.stringify({
         jsonrpc: "2.0",
         id: "sessions-1",
         method: "session/list",
@@ -130,7 +130,7 @@ describe("ACP agent host process", () => {
     try {
       const cwd = join(root, "workspace");
       mkdirSync(cwd);
-      child.stdin.write(`${JSON.stringify({
+      await child.stdin.write(`${JSON.stringify({
         jsonrpc: "2.0",
         id: "draft",
         method: "session/new",
@@ -148,7 +148,7 @@ describe("ACP agent host process", () => {
         : [];
       expect(persisted.filter((name) => name.endsWith(".jsonl"))).toEqual([]);
 
-      child.stdin.write(`${JSON.stringify({
+      await child.stdin.write(`${JSON.stringify({
         jsonrpc: "2.0",
         id: "reopen",
         method: "session/resume",
@@ -174,7 +174,7 @@ describe("ACP agent host process", () => {
       const manager = SessionManager.create(cwd, join(root, "sessions"));
       manager.appendMessage({ role: "user", content: "preview prompt", timestamp: 1 });
       manager.appendMessage({ role: "user", content: "second prompt", timestamp: 2 });
-      child.stdin.write(`${JSON.stringify({
+      await child.stdin.write(`${JSON.stringify({
         jsonrpc: "2.0",
         id: "preview-1",
         method: "_piWork/session/preview",
@@ -207,12 +207,12 @@ describe("ACP agent host process", () => {
     try {
       const cwd = join(root, "workspace");
       mkdirSync(cwd);
-      child.stdin.write(`${JSON.stringify({
+      await child.stdin.write(`${JSON.stringify({
         jsonrpc: "2.0",
         method: "session/cancel",
         params: { sessionId: "missing-session" },
       })}\n`);
-      child.stdin.write(`${JSON.stringify({
+      await child.stdin.write(`${JSON.stringify({
         jsonrpc: "2.0",
         id: "sessions-after-cancel",
         method: "session/list",
@@ -237,7 +237,7 @@ for (const scenario of ["success", "cancel", "failure"] as const) {
     const { child, lines, root } = await startHost();
     const timeout = setTimeout(() => child.kill(), 9000);
     const send = async (id: string, method: string, params: Record<string, unknown>) => {
-      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+      await child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
       await child.stdin.flush();
     };
     const events: any[] = [];
@@ -269,7 +269,7 @@ for (const scenario of ["success", "cancel", "failure"] as const) {
       const sessionDirectory = join(root, "sessions");
       const manager = SessionManager.create(root, sessionDirectory);
       for (let i = 0; i < 3; i++) {
-        manager.appendMessage({ role: "user", content: `Original message ${i} ` + "detail ".repeat(100), timestamp: 1000 + i * 2 });
+        manager.appendMessage({ role: "user", content: `Original message ${i} ${"detail ".repeat(100)}`, timestamp: 1000 + i * 2 });
         manager.appendMessage({ role: "assistant", content: [{ type: "text", text: "Original reply" }],
           api: "openai-completions", provider: "fixture", model: "fixture", timestamp: 1001 + i * 2, stopReason: "stop",
           usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2,
@@ -315,16 +315,16 @@ test("session/cancel releases an unanswered extension dialog without requiring a
       models: [{ id: "fixture", name: "Fixture", reasoning: false, input: ["text"], contextWindow: 128000, maxTokens: 128 }],
     } } }));
     writeFileSync(join(root, "settings.json"), JSON.stringify({ defaultProvider: "fixture", defaultModel: "fixture", retry: { enabled: false } }));
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: "dialog-new", method: "session/new", params: { cwd: root, mcpServers: [] } })}\n`);
+    await child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: "dialog-new", method: "session/new", params: { cwd: root, mcpServers: [] } })}\n`);
     await child.stdin.flush();
     let record;
     do { record = await lines.read(); } while (record.id !== "dialog-new");
     expect(record.error).toBeUndefined();
     const sessionId = record.result.sessionId;
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: "dialog-run", method: "session/prompt", params: { sessionId, prompt: [{ type: "text", text: "Fixture" }] } })}\n`);
+    await child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: "dialog-run", method: "session/prompt", params: { sessionId, prompt: [{ type: "text", text: "Fixture" }] } })}\n`);
     await child.stdin.flush();
     do { record = await lines.read(); } while (record.method !== "elicitation/create");
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId } })}\n`);
+    await child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId } })}\n`);
     await child.stdin.flush();
     do { record = await lines.read(); } while (record.id !== "dialog-run");
     expect(record.error).toBeUndefined();
@@ -335,7 +335,7 @@ test("session/cancel releases an unanswered extension dialog without requiring a
 test("missing package setup cannot block offline session creation or package listing", async () => {
   const { child, lines, root } = await startHost({ PI_WORK_SKIP_REQUIRED_EXTENSION_INSTALL: "0", PI_OFFLINE: "1", PI_WORK_BUN_PATH: "" });
   async function send(id: string, method: string, params: Record<string, unknown>) {
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    await child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
     await child.stdin.flush();
     while (true) { const response = await lines.read(); if (response.id === id) return response; }
   }
@@ -360,7 +360,7 @@ test("HTML export resolves ACP opaque IDs for both open and closed sessions", as
   const { child, lines, root } = await startHost();
   const sessionDirectory = join(root, "sessions");
   const send = async (id: string, method: string, params: Record<string, unknown>) => {
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    await child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
     await child.stdin.flush();
     let response;
     do { response = await lines.read(); } while (response.id !== id);
@@ -424,12 +424,12 @@ for (const scenario of ["followUp", "steer", "stop"] as const) {
         { id: "fixture", object: "chat.completion.chunk", model: "fixture", choices: [{ index: 0, delta: { content: "Done" }, finish_reason: null }] },
         { id: "fixture", object: "chat.completion.chunk", model: "fixture", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
       ];
-      return new Response(chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n",
+      return new Response(`${chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("")}data: [DONE]\n\n`,
         { headers: { "Content-Type": "text/event-stream" } });
     } });
     const { child, lines, root } = await startHost();
     const send = async (id: string | undefined, method: string, params: Record<string, unknown>) => {
-      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...(id ? { id } : {}), method, params })}\n`);
+      await child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...(id ? { id } : {}), method, params })}\n`);
       await child.stdin.flush();
     };
     try {
@@ -476,7 +476,7 @@ for (const scenario of ["followUp", "steer", "stop"] as const) {
         expect(delivered).toHaveLength(1);
         expect(delivered[0].params.input.id).toBe("queued-one");
       }
-    } finally { releaseFirst(); server.stop(true); await stopHost(child, root); }
+    } finally { await releaseFirst(); await server.stop(true); await stopHost(child, root); }
   }, 15000);
 }
 
@@ -495,12 +495,12 @@ test("ACP MCP approval responses are processed while session/prompt waits for co
         { id: "model-fixture", object: "chat.completion.chunk", model: "fixture", choices: [{ index: 0, delta, finish_reason: null }] },
         { id: "model-fixture", object: "chat.completion.chunk", model: "fixture", choices: [{ index: 0, delta: {}, finish_reason: complete ? "stop" : "tool_calls" }] },
       ];
-      return new Response(chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "Content-Type": "text/event-stream" } });
+      return new Response(`${chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("")}data: [DONE]\n\n`, { headers: { "Content-Type": "text/event-stream" } });
     },
   });
   const { child, lines, root } = await startHost(Bun.env.PI_WORK_HOST_TEST_BINARY ? { PI_WORK_HOST_TEST_BINARY: Bun.env.PI_WORK_HOST_TEST_BINARY } : {});
   async function send(id: string, method: string, params: Record<string, unknown>) {
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    await child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
     await child.stdin.flush();
     while (true) {
       const record = await lines.read();
@@ -521,7 +521,7 @@ test("ACP MCP approval responses are processed while session/prompt waits for co
       env: [{ name: "PI_WORK_MCP_TEST_CALL_LOG", value: join(root, "mcp-calls.log") }],
     }] });
     await send("ask-mode", "session/set_mode", { sessionId: session.sessionId, modeId: "ask" });
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: "prompt-mcp", method: "session/prompt", params: {
+    await child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: "prompt-mcp", method: "session/prompt", params: {
       sessionId: session.sessionId, prompt: [{ type: "text", text: "Use the fixture write tool" }],
     } })}\n`);
     await child.stdin.flush();
@@ -532,7 +532,7 @@ test("ACP MCP approval responses are processed while session/prompt waits for co
       if (record.method) promptEvents.push(record);
       if (record.method === "session/request_permission") {
         expect(record.params.toolCall.title).toBe("mcp__fixture__write_record");
-        child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: record.id, result: { outcome: { outcome: "selected", optionId: "reject" } } })}\n`);
+        await child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: record.id, result: { outcome: { outcome: "selected", optionId: "reject" } } })}\n`);
         await child.stdin.flush();
         denied = true;
       }
@@ -562,5 +562,5 @@ test("ACP MCP approval responses are processed while session/prompt waits for co
         break;
       }
     }
-  } finally { modelServer.stop(true); await stopHost(child, root); }
+  } finally { await modelServer.stop(true); await stopHost(child, root); }
 }, 15000);

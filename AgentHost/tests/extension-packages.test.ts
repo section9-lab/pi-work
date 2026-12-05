@@ -353,7 +353,9 @@ describe("ExtensionPackagesCoordinator", () => {
       setPackages: () => {},
       flush: async () => {
         calls.push("flush");
-        pendingSources.splice(0).forEach((source) => configuredSources.add(source));
+        pendingSources.splice(0).forEach((source) => {
+          configuredSources.add(source);
+        });
       },
     };
     const manager: ExtensionPackageManager = {

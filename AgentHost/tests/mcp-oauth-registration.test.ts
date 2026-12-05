@@ -45,7 +45,7 @@ for (const scenario of ["auto", "dcr", "unsafe-endpoint"] as const) {
         expect(registered).toBe(scenario === "dcr");
       }
     } finally {
-      coordinator.cancelLogin(); await coordinator.close(); server.stop(true);
+      coordinator.cancelLogin(); await coordinator.close(); await server.stop(true);
       await rm(root, { recursive: true, force: true });
     }
   }, 10000);

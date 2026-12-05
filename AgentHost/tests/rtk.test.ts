@@ -23,7 +23,7 @@ async function fixture(enabled = false) {
 
 describe("RTK statistics", () => {
   test("reads RTK's schema, tolerates stdout notices, and sorts days", () => {
-    const result = parseRTKGain("Notice\n" + JSON.stringify(stats) + "\n");
+    const result = parseRTKGain(`Notice\n${JSON.stringify(stats)}\n`);
     expect(result.gain).toEqual({ commands: 2, input: 1000, saved: 600, pct: 60 });
     expect(result.days.map((day) => day.date)).toEqual(["2026-10-28", "2026-10-29"]);
   });

@@ -82,7 +82,7 @@ async function runTool(session: AgentSession, name: string, args: Record<string,
   };
   await session.prompt("Run the test tool");
   const result = [...session.messages].reverse().find((message) => message.role === "toolResult" && message.toolCallId === id);
-  if (!result || result.role !== "toolResult") throw new Error(`No tool result: ${JSON.stringify(session.agent.state.messages.slice(-3))}`);
+  if (result?.role !== "toolResult") throw new Error(`No tool result: ${JSON.stringify(session.agent.state.messages.slice(-3))}`);
   return result;
 }
 
@@ -328,7 +328,7 @@ describe("native MCP Streamable HTTP and OAuth", () => {
       coordinator.cancelLogin("remote");
       await until(() => coordinator.snapshot().auth?.state !== "authorizing");
       expect(coordinator.snapshot().auth?.state).toBe("cancelled");
-    } finally { server.stop(true); }
+    } finally { await server.stop(true); }
   }, 15000);
 });
 

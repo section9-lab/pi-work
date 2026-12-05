@@ -72,6 +72,7 @@ class HeadlessWidgetTUI extends TuiMainScreen {
   }
 }
 
+// eslint-disable-next-line no-restricted-syntax -- headless theme implements only what the renderer calls
 const headlessTheme = {
   fg: (_color: string, value: string) => value,
   bg: (_color: string, value: string) => value,
@@ -224,8 +225,9 @@ export function createACPExtensionUIContext(
       // Pi 1.7 returns `readonly string[]` from component render output.
       const publish = (output: readonly string[]) => {
         const lines = output.map(stripTerminalSequences);
-        if (previousLines?.length === lines.length
-          && lines.every((line, index) => line === previousLines![index])) return;
+        const previous = previousLines;
+        if (previous?.length === lines.length
+          && lines.every((line, index) => line === previous[index])) return;
         previousLines = lines;
         callbacks.onWidgetChanged?.(key, { lines, placement });
       };

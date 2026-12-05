@@ -7,7 +7,9 @@ import {
   realpath,
   rename,
   rm,
+  type FileHandle,
 } from "node:fs/promises";
+import type { Stats } from "node:fs";
 import {
   basename,
   dirname,
@@ -257,7 +259,7 @@ export class ExtensionSettingsCoordinator {
     const path = resolve(root, file);
     assertPathWithin(root, path, "Extension configuration file must stay within the agent root");
 
-    let status;
+    let status: Stats;
     try {
       status = await lstat(path);
     } catch (error) {
@@ -304,7 +306,7 @@ export class ExtensionSettingsCoordinator {
       parent,
       `.${basename(path)}.${process.pid}.${randomUUID()}.tmp`,
     );
-    let handle;
+    let handle: FileHandle | undefined;
     try {
       handle = await open(temporaryPath, "wx", 0o600);
       await handle.writeFile(`${JSON.stringify(configuration, null, 2)}\n`, "utf8");
@@ -337,23 +339,28 @@ function buildFields(rootSchema: JSONObject, configuration: JSONObject): Interna
   const properties = root.properties;
   if (!isJSONObject(properties)) return [];
 
-  const fields: InternalField[] = [];
-  walkProperties(rootSchema, properties, configuration, [], undefined, root.required, fields);
-  return fields;
+  return collectFields(
+    { rootSchema, configuration, parentSegments: [], requiredValue: root.required },
+    properties,
+  );
 }
 
-function walkProperties(
-  rootSchema: JSONObject,
+/** Recursion returns the fields it found; the caller never passes an accumulator array. */
+type FieldWalkContext = {
+  rootSchema: JSONObject;
+  configuration: unknown;
+  parentSegments: readonly string[];
+  group?: string;
+  requiredValue: unknown;
+};
+
+function collectFields(
+  context: FieldWalkContext,
   properties: JSONObject,
-  configuration: unknown,
-  parentSegments: string[],
-  group: string | undefined,
-  requiredValue: unknown,
-  fields: InternalField[],
-): void {
+): InternalField[] {
   const required = new Set(
-    Array.isArray(requiredValue)
-      ? requiredValue.filter((value): value is string => typeof value === "string")
+    Array.isArray(context.requiredValue)
+      ? context.requiredValue.filter((value): value is string => typeof value === "string")
       : [],
   );
   const ordered = Object.entries(properties)
@@ -364,11 +371,12 @@ function walkProperties(
       || left.index - right.index
     ));
 
+  const fields: InternalField[] = [];
   for (const { name, schema } of ordered) {
-    const resolvedSchema = resolveSchemaReference(rootSchema, schema);
-    const segments = [...parentSegments, name];
+    const resolvedSchema = resolveSchemaReference(context.rootSchema, schema);
+    const segments = [...context.parentSegments, name];
     const path = `/${segments.map(escapeJSONPointerSegment).join("/")}`;
-    const value = configurationValue(configuration, name);
+    const value = configurationValue(context.configuration, name);
     const nestedProperties = resolvedSchema.properties;
     if (
       !isSecureSchema(resolvedSchema)
@@ -377,15 +385,14 @@ function walkProperties(
       && Object.keys(nestedProperties).length > 0
     ) {
       const nestedTitle = schemaTitle(resolvedSchema, name);
-      walkProperties(
-        rootSchema,
-        nestedProperties,
-        value.present && isJSONObject(value.value) ? value.value : undefined,
-        segments,
-        group ? `${group} / ${nestedTitle}` : nestedTitle,
-        resolvedSchema.required,
-        fields,
-      );
+      const group = context.group ? `${context.group} / ${nestedTitle}` : nestedTitle;
+      fields.push(...collectFields({
+        ...context,
+        configuration: value.present && isJSONObject(value.value) ? value.value : undefined,
+        parentSegments: segments,
+        group,
+        requiredValue: resolvedSchema.required,
+      }, nestedProperties));
       continue;
     }
 
@@ -408,7 +415,7 @@ function walkProperties(
         kind,
         title: schemaTitle(resolvedSchema, name),
         ...(description ? { description } : {}),
-        ...(group ? { group } : {}),
+        ...(context.group ? { group: context.group } : {}),
         ...(!secure && displayValue !== undefined
           ? { value: encodeFieldValue(displayValue) }
           : {}),
@@ -432,6 +439,7 @@ function walkProperties(
       choices,
     });
   }
+  return fields;
 }
 
 function schemaKind(
@@ -513,23 +521,24 @@ function parseFieldValue(field: InternalField, encoded: string): unknown {
 }
 
 function validateConfiguration(schema: JSONObject, configuration: JSONObject): void {
-  let errors;
+  let violations: readonly unknown[];
   try {
-    errors = [...Value.Errors(resolveSchemaReference(schema, schema) as never, configuration)];
+    violations = [...Value.Errors(resolveSchemaReference(schema, schema) as never, configuration)];
   } catch (error) {
-    throw new Error(`Cannot validate extension configuration: ${errorMessage(error)}`);
+    throw new Error(`Cannot validate extension configuration: ${errorMessage(error)}`, { cause: error });
   }
-  if (errors.length > 0) {
-    const first = errors[0];
-    const instancePath = first
-      && "instancePath" in first
-      && typeof first.instancePath === "string"
-      ? first.instancePath
-      : undefined;
-    throw new Error(
-      `Extension configuration is invalid: ${instancePath ? `${instancePath} ` : ""}${first?.message ?? "schema validation failed"}`,
-    );
-  }
+  const first = violations[0];
+  if (first === undefined) return;
+  const record = isJSONObject(first) ? first : undefined;
+  const instancePath = record && typeof record.instancePath === "string"
+    ? record.instancePath
+    : undefined;
+  const message = record && typeof record.message === "string"
+    ? record.message
+    : "schema validation failed";
+  throw new Error(
+    `Extension configuration is invalid: ${instancePath ? `${instancePath} ` : ""}${message}`,
+  );
 }
 
 function setConfigurationValue(
@@ -724,7 +733,7 @@ function parseJSONObject(raw: string, label: string): JSONObject {
   try {
     value = JSON.parse(raw);
   } catch (error) {
-    throw new Error(`${label} must be valid JSON: ${errorMessage(error)}`);
+    throw new Error(`${label} must be valid JSON: ${errorMessage(error)}`, { cause: error });
   }
   if (!isJSONObject(value)) throw new Error(`${label} must be a JSON object`);
   return value;

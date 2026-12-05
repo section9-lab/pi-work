@@ -59,7 +59,11 @@ export async function listProviderSnapshots(
   const credentials = new Map(
     (await runtime.listCredentials()).map((entry) => [entry.providerId, entry.type]),
   );
-  const available = runtime.getAvailableSnapshot();
+  // Aggregate once: a per-provider filter inside the map below is O(providers × models).
+  const availableCounts = new Map<string, number>();
+  for (const model of runtime.getAvailableSnapshot()) {
+    availableCounts.set(model.provider, (availableCounts.get(model.provider) ?? 0) + 1);
+  }
 
   return runtime.getProviders().map((provider) => {
     const status = runtime.getProviderAuthStatus(provider.id);
@@ -92,7 +96,7 @@ export async function listProviderSnapshots(
       },
       models: {
         total: runtime.getModels(provider.id).length,
-        available: available.filter((model) => model.provider === provider.id).length,
+        available: availableCounts.get(provider.id) ?? 0,
       },
     };
   });

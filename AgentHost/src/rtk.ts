@@ -158,8 +158,9 @@ export class RTKCoordinator {
   private async save(enabled: boolean): Promise<void> {
     await mkdir(this.agentDir, { recursive: true, mode: 0o700 });
     const file = join(this.agentDir, "rtk.json");
-    await writeFile(file + ".tmp", JSON.stringify({ enabled }) + "\n", { mode: 0o600 });
-    await rename(file + ".tmp", file);
+    const temporary = `${file}.tmp`;
+    await writeFile(temporary, `${JSON.stringify({ enabled })}\n`, { mode: 0o600 });
+    await rename(temporary, file);
     this.enabled = enabled;
   }
 

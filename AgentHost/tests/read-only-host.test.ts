@@ -33,7 +33,7 @@ test("read-only ACP sessions never return project-external path aliases to the m
       { id: "fixture", object: "chat.completion.chunk", model: "fixture", choices: [{ index: 0, delta, finish_reason: null }] },
       { id: "fixture", object: "chat.completion.chunk", model: "fixture", choices: [{ index: 0, delta: {}, finish_reason: call ? "tool_calls" : "stop" }] },
     ];
-    return new Response(chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n",
+    return new Response(`${chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("")}data: [DONE]\n\n`,
       { headers: { "Content-Type": "text/event-stream" } });
   } });
   writeFileSync(join(root, "models.json"), JSON.stringify({ providers: { fixture: {
@@ -54,7 +54,7 @@ test("read-only ACP sessions never return project-external path aliases to the m
   const reader = child.stdout.getReader(), decoder = new TextDecoder();
   let buffer = "";
   async function send(id: string, method: string, params: Record<string, unknown>): Promise<any> {
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    await child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
     await child.stdin.flush();
     while (true) {
       const newline = buffer.indexOf("\n");
@@ -87,7 +87,7 @@ test("read-only ACP sessions never return project-external path aliases to the m
     }
     expect(results.at(-1)).toContain("AUTHORIZED_INTERNAL_CONTENT");
   } finally {
-    clearTimeout(timeout); child.stdin.end(); child.kill(); await child.exited;
-    await errors; server.stop(true); rmSync(root, { recursive: true, force: true });
+    clearTimeout(timeout); await child.stdin.end(); child.kill(); await child.exited;
+    await errors; await server.stop(true); rmSync(root, { recursive: true, force: true });
   }
 }, 15000);

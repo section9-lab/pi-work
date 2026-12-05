@@ -547,27 +547,35 @@ export class SessionRegistry {
     } catch {
       // The compaction outcome is delivered as a structured event, not a run error.
     } finally {
-      const inputs = managed.manualInputs ?? [];
-      managed.manualInputs = [];
-      managed.manualCompacting = false;
-      managed.activeTurnId = undefined;
-      if (!managed.closed) {
-        this.consume(managed, { type: "inputQueueChanged", inputs: [],
-          ...(!succeeded && inputs.length ? { recoveredInputs: inputs } : {}) });
-        if (managed.reloadPending) await this.reloadPendingSession(managed);
-        if (managed.closed) return;
-        this.emitState(managed, turnId, "idle");
-        if (succeeded && inputs.length && !managed.activeTurnCancelled) {
-          const [first, ...rest] = inputs;
-          const nextTurn = crypto.randomUUID();
-          this.consume(managed, { type: "inputDelivered", input: first! });
-          this.prompt(sessionId, nextTurn, first!.text, first!.images);
-          for (const input of rest) {
-            try { await this.enqueueInput(sessionId, input); }
-            catch { this.consume(managed, { type: "inputQueueChanged", inputs: managed.handle.snapshot().queuedInputs ?? [], recoveredInputs: [input] }); }
-          }
-        }
-      }
+      await this.settleManualCompaction(managed, turnId, succeeded);
+    }
+  }
+
+  /** Manual compaction settles outside `finally` so an early exit cannot swallow a thrown error. */
+  private async settleManualCompaction(
+    managed: ManagedSession,
+    turnId: string,
+    succeeded: boolean,
+  ): Promise<void> {
+    const inputs = managed.manualInputs ?? [];
+    managed.manualInputs = [];
+    managed.manualCompacting = false;
+    managed.activeTurnId = undefined;
+    if (managed.closed) return;
+    this.consume(managed, { type: "inputQueueChanged", inputs: [],
+      ...(!succeeded && inputs.length ? { recoveredInputs: inputs } : {}) });
+    if (managed.reloadPending) await this.reloadPendingSession(managed);
+    if (managed.closed) return;
+    this.emitState(managed, turnId, "idle");
+    if (!succeeded || !inputs.length || managed.activeTurnCancelled) return;
+    const [first, ...rest] = inputs;
+    if (!first) return;
+    const nextTurn = crypto.randomUUID();
+    this.consume(managed, { type: "inputDelivered", input: first });
+    this.prompt(managed.handle.sessionId, nextTurn, first.text, first.images);
+    for (const input of rest) {
+      try { await this.enqueueInput(managed.handle.sessionId, input); }
+      catch { this.consume(managed, { type: "inputQueueChanged", inputs: managed.handle.snapshot().queuedInputs ?? [], recoveredInputs: [input] }); }
     }
   }
 
@@ -754,7 +762,12 @@ export class SessionRegistry {
       if (input.images.length > 0 && managed.handle.snapshot().model?.supportsImages !== true) {
         throw new SessionRegistryError("model_does_not_support_images", "Selected model does not support images");
       }
-      const pending = managed.manualCompacting ? managed.manualInputs! : managed.compactionInputs!;
+      let pending = managed.manualCompacting ? managed.manualInputs : managed.compactionInputs;
+      if (!pending) {
+        pending = [];
+        if (managed.manualCompacting) managed.manualInputs = pending;
+        else managed.compactionInputs = pending;
+      }
       pending.push(input);
       this.consume(managed, { type: "inputQueueChanged", inputs: managed.manualCompacting
         ? [...pending] : managed.handle.snapshot().queuedInputs ?? [] });

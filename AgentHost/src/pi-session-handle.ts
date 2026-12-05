@@ -189,7 +189,7 @@ function oneMillionContextConfiguration(
   model: PiModel | undefined,
   catalogModel: PiModel | undefined,
 ): { shortContextWindow: number; longContextWindow: number } | undefined {
-  if (!model || model.provider !== "openai" || model.api !== "openai-responses"
+  if (model?.provider !== "openai" || model.api !== "openai-responses"
     || !catalogModel || catalogModel.contextWindow < minimumLongContextWindow) {
     return undefined;
   }
@@ -296,6 +296,8 @@ export async function createPiSessionHandle(
   if (options.timings) {
     options.timings.agentSession = performance.now() - agentSessionStartedAt;
   }
+  // Callbacks registered below capture `handle` before the constructor runs.
+  // eslint-disable-next-line prefer-const -- assigned once, read earlier by callbacks
   let handle: PiSessionHandle | undefined;
   const pendingWidgets = new Map<string, SessionExtensionWidget>();
   const pendingStatuses = new Map<string, string>();
@@ -408,9 +410,10 @@ function descriptorFor(
   const sessionId = sessionManager.getSessionId();
   const explicitTitle = sessionManager.getSessionName()?.trim();
   const firstUserIndex = transcript.findIndex((message) => message.role === "user");
-  const firstUserMessage = firstUserIndex < 0
-    ? undefined
-    : normalizeAgentMessages(sessionId, [transcript[firstUserIndex]!], { startIndex: firstUserIndex })[0];
+  const firstUser = firstUserIndex < 0 ? undefined : transcript[firstUserIndex];
+  const firstUserMessage = firstUser
+    ? normalizeAgentMessages(sessionId, [firstUser], { startIndex: firstUserIndex })[0]
+    : undefined;
   const firstUserText = firstUserMessage?.content
     .filter((content): content is Extract<SessionMessageContent, { type: "text" }> => content.type === "text")
     .map((content) => content.text)
@@ -424,34 +427,58 @@ function descriptorFor(
   };
 }
 
+/**
+ * Windows the raw active branch the same way for the live snapshot and the
+ * read-only preview. `includeHistory` is explicit so a caller cannot silently
+ * drop the cursor while keeping the message window.
+ */
+function projectTranscriptWindow(options: {
+  sessionId: string;
+  transcript: AgentSession["messages"];
+  revision: string;
+  messageLimit: number | undefined;
+  defaultLimit: number;
+  includeHistory: boolean;
+}): Pick<SessionSnapshot, "messages" | "promptIndex"> & {
+  history?: SessionHandleSnapshot["history"];
+} {
+  const limit = Math.max(1, Math.floor(options.messageLimit ?? options.defaultLimit));
+  const startIndex = transcriptPageStart(options.transcript, options.transcript.length, limit);
+  const messages = normalizeAgentMessages(
+    options.sessionId,
+    options.transcript.slice(startIndex),
+    { maxToolOutputBytes: snapshotToolOutputPreviewBytes, startIndex },
+  );
+  const promptIndex = promptIndexForTranscript(options.sessionId, options.transcript);
+  const history = !options.includeHistory ? undefined : {
+    revision: options.revision,
+    nextCursor: startIndex > 0
+      ? encodeTranscriptCursor(options.revision, startIndex, options.transcript)
+      : null,
+    hasMore: startIndex > 0,
+  };
+  return { messages, promptIndex, ...(history ? { history } : {}) };
+}
+
 /** Read-only transcript projection used before the Agent runtime is attached. */
 export function previewSessionSnapshot(
   sessionManager: SessionManager,
   options: { messageLimit?: number; profile?: SessionProfile } = {},
 ): SessionSnapshot {
   const transcript = transcriptMessagesFor(sessionManager, []);
-  const messageLimit = options.messageLimit === undefined
-    ? 40
-    : Math.max(1, Math.floor(options.messageLimit));
-  const messageStartIndex = transcriptPageStart(transcript, transcript.length, messageLimit);
   const sessionId = sessionManager.getSessionId();
-  const messages = normalizeAgentMessages(sessionId, transcript.slice(messageStartIndex), {
-    maxToolOutputBytes: snapshotToolOutputPreviewBytes,
-    startIndex: messageStartIndex,
-  });
   const revision = crypto.randomUUID();
   const gitBranch = selectedGitBranch(sessionManager);
   return {
     session: descriptorFor(sessionManager, transcript),
-    messages,
-    promptIndex: promptIndexForTranscript(sessionId, transcript),
-    history: {
+    ...projectTranscriptWindow({
+      sessionId,
+      transcript,
       revision,
-      nextCursor: messageStartIndex > 0
-        ? encodeTranscriptCursor(revision, messageStartIndex, transcript)
-        : null,
-      hasMore: messageStartIndex > 0,
-    },
+      messageLimit: options.messageLimit,
+      defaultLimit: 40,
+      includeHistory: true,
+    }),
     state: "idle",
     sequence: 0,
     turnId: null,
@@ -526,41 +553,18 @@ export class PiSessionHandle implements SessionHandle {
 
   snapshot(options: { messageLimit?: number } = {}): SessionHandleSnapshot {
     const transcript = this.transcriptMessages();
-    const messageLimit = options.messageLimit === undefined
-      ? transcript.length
-      : Math.max(1, Math.floor(options.messageLimit));
-    const messageStartIndex = transcriptPageStart(
-      transcript,
-      transcript.length,
-      messageLimit,
-    );
-    const messages = normalizeAgentMessages(
-      this.sessionId,
-      transcript.slice(messageStartIndex),
-      {
-        maxToolOutputBytes: snapshotToolOutputPreviewBytes,
-        startIndex: messageStartIndex,
-      },
-    );
     const contextUsage = this.contextUsage();
     const usage = this.usage();
     const gitBranch = selectedGitBranch(this.sessionManager);
     return {
       session: this.descriptor(transcript),
-      messages,
-      promptIndex: promptIndexForTranscript(this.sessionId, transcript),
-      ...(options.messageLimit === undefined ? {} : {
-        history: {
-          revision: this.transcriptRevision,
-          nextCursor: messageStartIndex > 0
-            ? encodeTranscriptCursor(
-                this.transcriptRevision,
-                messageStartIndex,
-                transcript,
-              )
-            : null,
-          hasMore: messageStartIndex > 0,
-        },
+      ...projectTranscriptWindow({
+        sessionId: this.sessionId,
+        transcript,
+        revision: this.transcriptRevision,
+        messageLimit: options.messageLimit,
+        defaultLimit: transcript.length,
+        includeHistory: options.messageLimit !== undefined,
       }),
       ...(gitBranch ? { gitBranch } : {}),
       ...(usage ? { usage } : {}),
@@ -639,7 +643,8 @@ export class PiSessionHandle implements SessionHandle {
   toolOutput(toolCallId: string): string {
     const transcript = this.transcriptMessages();
     for (let index = transcript.length - 1; index >= 0; index -= 1) {
-      const message = transcript[index]!;
+      const message = transcript[index];
+      if (!message) continue;
       if (message.role === "toolResult" && message.toolCallId === toolCallId) {
         return normalizedToolOutput(message.content);
       }
@@ -1050,7 +1055,8 @@ export class PiSessionHandle implements SessionHandle {
             const index = available.findIndex((entry) => entry.input.behavior === behavior
               && (entry.expandedText === text || (entry.expandedText === undefined && entry.input.id === this.submittingInput?.id)));
             if (index < 0) continue;
-            const entry = available.splice(index, 1)[0]!;
+            const [entry] = available.splice(index, 1);
+            if (!entry) continue;
             entry.expandedText = text;
             next.push(entry.input);
           }
@@ -1436,6 +1442,8 @@ export function normalizeAgentSessionEvent(event: AgentSessionEvent): SessionHan
 
   if (event.type === "message_update") {
     const update = event.assistantMessageEvent;
+    // Partial filter: unmapped upstream update types are intentionally dropped.
+    // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
     switch (update.type) {
       case "text_start":
         return {

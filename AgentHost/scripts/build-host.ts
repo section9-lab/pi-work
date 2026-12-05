@@ -35,6 +35,8 @@ if (!result.success || result.outputs.length !== 1) {
   throw new Error("Agent Host bundle failed");
 }
 
-await Bun.write(outputPath, result.outputs[0]!);
-console.log(`Bundled Agent Host at ${outputPath} (${result.outputs[0]!.size} bytes)`);
+const output = result.outputs[0];
+if (!output) throw new Error("Agent Host bundle produced no output");
+await Bun.write(outputPath, output);
+console.log(`Bundled Agent Host at ${outputPath} (${output.size} bytes)`);
 console.log(`Resources resolve beside ${dirname(outputPath)}`);

@@ -65,12 +65,22 @@ export function activeToolsForMode(mode: AccessMode): string[] {
   }
 }
 
+/**
+ * Concrete tool schemas are invariant in `parameters` and `renderCall`, so a
+ * heterogeneous array can only be stored with its type arguments erased.
+ * This alias is the single place where that erasure is allowed.
+ */
+/* eslint-disable @typescript-eslint/no-explicit-any -- heterogeneous tool registry */
+// biome-ignore lint/suspicious/noExplicitAny: heterogeneous tool registry
+type HeterogeneousToolDefinition = ToolDefinition<any, any, any>;
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
 export function createPolicyControlledTools(
   cwd: string,
   controller: AccessController,
   bashOptions?: BashToolOptions,
-): ToolDefinition[] {
-  const definitions: ToolDefinition<any, any, any>[] = [
+): HeterogeneousToolDefinition[] {
+  const definitions: HeterogeneousToolDefinition[] = [
     createReadToolDefinition(cwd, {
       // Check the final filesystem target too: read supports macOS filename
       // fallbacks after path normalization. Preserve Pi's image handling.

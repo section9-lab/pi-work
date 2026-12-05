@@ -41,7 +41,10 @@ export async function readPackageChangelog(root: string | undefined, from: strin
       if (line.startsWith("## ")) {
         if (current) entries.push(current.join("\n").trim());
         const match = version.exec(line);
-        current = match && Bun.semver.order(match[1]!, from) > 0 && Bun.semver.order(match[1]!, to) <= 0 ? [line] : undefined;
+        const versionNumber = match?.[1];
+        current = versionNumber && Bun.semver.order(versionNumber, from) > 0 && Bun.semver.order(versionNumber, to) <= 0
+          ? [line]
+          : undefined;
       } else current?.push(line);
     }
     if (current) entries.push(current.join("\n").trim());

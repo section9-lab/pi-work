@@ -37,7 +37,7 @@ type Upstream = {
 export interface ComputerUseRuntime {
   prepare(): Promise<void>;
   /** Ensure the service is alive; true means it was launched or its identity changed. */
-  start(): Promise<boolean | void>;
+  start(): Promise<boolean | undefined>;
   command(name: string, args?: Record<string, unknown>): Promise<Record<string, unknown>>;
   stop(): Promise<void>;
 }
@@ -63,7 +63,7 @@ export class ComputerUseCoordinator {
   private generation = 0;
   private restoredSession?: string;
   private readonly stateOwners = new Map<string, { session: string; generation: number; target: Record<string, unknown> }>();
-  private listeners = new Set<() => void>();
+  private readonly listeners = new Set<() => void>();
 
   constructor(agentDir: string, options: { supported?: boolean; runtime?: ComputerUseRuntime } = {}) {
     this.supported = options.supported ?? (process.platform === "darwin" && Number(release().split(".")[0]) >= 23);
@@ -107,8 +107,8 @@ export class ComputerUseCoordinator {
   async setEnabled(value: boolean): Promise<ComputerUseSnapshot> {
     if (value && !this.supported) throw new Error("Computer use requires macOS 14 or later.");
     mkdirSync(dirname(this.settingsPath), { recursive: true, mode: 0o700 });
-    const temporary = this.settingsPath + ".tmp";
-    writeFileSync(temporary, JSON.stringify({ enabled: value }) + "\n", { mode: 0o600 });
+    const temporary = `${this.settingsPath}.tmp`;
+    writeFileSync(temporary, `${JSON.stringify({ enabled: value })}\n`, { mode: 0o600 });
     renameSync(temporary, this.settingsPath);
     this.enabled = value;
     this.error = undefined;
@@ -210,6 +210,9 @@ export class ComputerUseCoordinator {
         const tools = collectTools(upstream.extension);
         // The pinned desktop executors consume cwd/hasUI; restoration also reads
         // the branch. A test has no model, credentials, or conversation history.
+        // The upstream executors read a subset of this context; a full AgentSession
+        // is not available in the user-initiated verification path.
+        // eslint-disable-next-line no-restricted-syntax -- documented test-context shim
         const context = { cwd: dirname(this.settingsPath), hasUI: false,
           sessionManager: { getSessionId: () => "piwork-verification", getBranch: () => [] },
         } as unknown as ExtensionToolContext;
@@ -231,8 +234,9 @@ export class ComputerUseCoordinator {
         const found = await call("find_roots", { pid });
         const windows = Array.isArray(found.windows) ? found.windows.map(record) : [];
         const matches = windows.filter((window) => window.pid === pid && window.windowTitle === "PiWork Computer Use Test");
-        if (matches.length !== 1 || typeof matches[0]!.windowRef !== "string") throw new Error("Open the PiWork computer use test window and retry.");
-        const root = matches[0]!.windowRef;
+        const match = matches.length === 1 ? matches[0] : undefined;
+        if (!match || typeof match.windowRef !== "string") throw new Error("Open the PiWork computer use test window and retry.");
+        const root = match.windowRef;
         const before = await call("observe_ui", { root, mode: "visual" });
         const node = findTestInput(record(before.outline).root);
         const stateId = record(before.capture).stateId;
@@ -290,7 +294,7 @@ export class ComputerUseCoordinator {
           this.status = "error";
           this.error = `Computer control service could not be reached: ${errorMessage(error)}`;
           this.publish();
-          throw new Error(this.error);
+          throw new Error(this.error, { cause: error });
         }
         call.signal.throwIfAborted();
         this.assertReady();
@@ -304,7 +308,7 @@ export class ComputerUseCoordinator {
             this.status = "error";
             this.error = `Computer control connection was lost. The operation was not retried; its result may be unknown. ${errorMessage(error)}`;
             this.publish();
-            throw new Error(this.error);
+            throw new Error(this.error, { cause: error });
           }
           throw error;
         }
@@ -366,7 +370,10 @@ export class ComputerUseCoordinator {
                 // inspect_ui also has a target, but it is an element rather
                 // than a window. Keep the window identity in later approvals.
                 target: typeof observedTarget.pid === "number" ? observedTarget : target });
-              if (this.stateOwners.size > 128) this.stateOwners.delete(this.stateOwners.keys().next().value!);
+              if (this.stateOwners.size > 128) {
+                const oldest = this.stateOwners.keys().next();
+                if (!oldest.done) this.stateOwners.delete(oldest.value);
+              }
             }
             return result;
           }),
@@ -427,7 +434,7 @@ class NativeComputerUseRuntime implements ComputerUseRuntime {
     await runProcess("/usr/bin/codesign", ["--verify", "--strict", source]);
     await this.stop();
     await mkdir(dirname(this.helperPath), { recursive: true, mode: 0o700 });
-    const staged = this.helperPath + ".staging";
+    const staged = `${this.helperPath}.staging`;
     await rm(staged, { recursive: true, force: true });
     await cp(source, staged, { recursive: true, preserveTimestamps: true });
     await chmod(join(staged, executable), 0o755);

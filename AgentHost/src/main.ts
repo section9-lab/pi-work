@@ -9,7 +9,7 @@ import {
   writeRawStdout,
 } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/output-guard.js";
 import {
-  AgentSettingsCoordinator,
+  type AgentSettingsCoordinator,
   agentDirectory,
   createAgentSettingsCoordinator,
   createAgentSettingsManager,
@@ -17,7 +17,7 @@ import {
   type AgentTransport,
 } from "./agent-settings.ts";
 import {
-  ExtensionPackagesCoordinator,
+  type ExtensionPackagesCoordinator,
   createExtensionPackagesCoordinator,
   type ExtensionPackageScope,
 } from "./extension-packages.ts";
@@ -30,10 +30,8 @@ import {
   PromptImagesError,
   parsePromptImages,
   type HostRequest,
-  type HostResponse,
 } from "./protocol.ts";
 import {
-  ACP_PROTOCOL_VERSION,
   adaptLegacyResultToACP,
   clientSupportsFormElicitation,
   createACPInitializeResult,
@@ -78,13 +76,26 @@ Bun.env.PI_WORK_AGENT_HOST = "1";
 takeOverStdout();
 registerBunOAuthFlows();
 
-function writeHostRecord(record: unknown): void {
-  if (!record || typeof record !== "object" || Array.isArray(record)) return;
-  const legacyRecord = record as Record<string, unknown>;
-  if (legacyRecord.kind !== "event" || typeof legacyRecord.event !== "string") return;
-  const payload = legacyRecord.payload;
-  if (legacyRecord.event === "session.assistantContent") {
-    const value = payload as Record<string, unknown>;
+type HostEventRecord = {
+  kind: "event";
+  event: string;
+  payload?: unknown;
+  version?: typeof PROTOCOL_VERSION;
+};
+
+/** Event payloads stay duck-typed: producers own the shape and this bridge only reads it. */
+function payloadOf(record: HostEventRecord): Record<string, unknown> {
+  const payload = record.payload;
+  return payload && typeof payload === "object" && !Array.isArray(payload)
+    ? payload as Record<string, unknown>
+    : {};
+}
+
+function writeHostRecord(record: HostEventRecord): void {
+  const eventName = record.event;
+  const payload = payloadOf(record);
+  if (eventName === "session.assistantContent") {
+    const value = payload;
     if (value.contentType === "text" && typeof value.delta === "string") {
       writeRawStdout(encodeACPMessage(createACPSessionUpdate(String(value.sessionId), {
         sessionUpdate: "agent_message_chunk",
@@ -100,8 +111,8 @@ function writeHostRecord(record: unknown): void {
       return;
     }
   }
-  if (legacyRecord.event === "session.usageChanged") {
-    const value = payload as Record<string, unknown>;
+  if (eventName === "session.usageChanged") {
+    const value = payload;
     const cost = value.cost as Record<string, unknown>;
     writeRawStdout(encodeACPMessage(createACPSessionUpdate(String(value.sessionId), {
       sessionUpdate: "usage_update", used: value.used, size: value.size,
@@ -114,8 +125,8 @@ function writeHostRecord(record: unknown): void {
     })));
     return;
   }
-  if (legacyRecord.event === "session.toolStarted") {
-    const value = payload as Record<string, unknown>;
+  if (eventName === "session.toolStarted") {
+    const value = payload;
     writeRawStdout(encodeACPMessage(createACPSessionUpdate(String(value.sessionId), {
       sessionUpdate: "tool_call",
       toolCallId: String(value.toolCallId),
@@ -128,8 +139,8 @@ function writeHostRecord(record: unknown): void {
     }, value)));
     return;
   }
-  if (legacyRecord.event === "session.toolUpdated" || legacyRecord.event === "session.toolCompleted") {
-    const value = payload as Record<string, unknown>;
+  if (eventName === "session.toolUpdated" || eventName === "session.toolCompleted") {
+    const value = payload;
     const content = Array.isArray(value.content)
       ? value.content.flatMap((item): Record<string, unknown>[] => {
           if (!item || typeof item !== "object" || !("type" in item)) return [];
@@ -156,7 +167,7 @@ function writeHostRecord(record: unknown): void {
     writeRawStdout(encodeACPMessage(createACPSessionUpdate(String(value.sessionId), {
       sessionUpdate: "tool_call_update",
       toolCallId: String(value.toolCallId),
-      status: legacyRecord.event === "session.toolCompleted"
+      status: eventName === "session.toolCompleted"
         ? (value.isError === true ? "failed" : "completed")
         : "in_progress",
       content: content.length > 0 ? content : [{
@@ -170,16 +181,16 @@ function writeHostRecord(record: unknown): void {
     }, value)));
     return;
   }
-  if (legacyRecord.event === "session.planChanged") {
-    const value = payload as Record<string, unknown>;
+  if (eventName === "session.planChanged") {
+    const value = payload;
     writeRawStdout(encodeACPMessage(createACPSessionUpdate(String(value.sessionId), {
       sessionUpdate: "plan",
       entries: Array.isArray(value.entries) ? value.entries : [],
     }, value)));
     return;
   }
-  if (legacyRecord.event === "session.extensionStatusChanged") {
-    const value = payload as Record<string, unknown>;
+  if (eventName === "session.extensionStatusChanged") {
+    const value = payload;
     writeRawStdout(encodeACPMessage(createACPSessionUpdate(String(value.sessionId), {
       sessionUpdate: "_piWork/extension_status",
       key: String(value.key),
@@ -187,8 +198,8 @@ function writeHostRecord(record: unknown): void {
     }, value)));
     return;
   }
-  if (legacyRecord.event === "session.extensionWidgetChanged") {
-    const value = payload as Record<string, unknown>;
+  if (eventName === "session.extensionWidgetChanged") {
+    const value = payload;
     writeRawStdout(encodeACPMessage(createACPSessionUpdate(String(value.sessionId), {
       sessionUpdate: "_piWork/extension_widget",
       key: String(value.key),
@@ -196,8 +207,8 @@ function writeHostRecord(record: unknown): void {
     }, value)));
     return;
   }
-  if (legacyRecord.event === "session.approvalRequested") {
-    const value = payload as Record<string, unknown>;
+  if (eventName === "session.approvalRequested") {
+    const value = payload;
     const permissionRequestId = `permission-${crypto.randomUUID()}`;
     pendingPermissionRequests.set(permissionRequestId, {
       sessionId: String(value.sessionId),
@@ -225,11 +236,11 @@ function writeHostRecord(record: unknown): void {
     }));
     return;
   }
-  if (legacyRecord.event === "session.messageDelta") return;
-  const value = payload as Record<string, unknown> | undefined;
+  if (eventName === "session.messageDelta") return;
+  const value = payload;
   writeRawStdout(encodeACPMessage({
     jsonrpc: "2.0",
-    method: `_piWork/${legacyRecord.event}`,
+    method: `_piWork/${eventName}`,
     params: value,
   }));
 }
@@ -313,93 +324,27 @@ function reportHostTimings(
   console.error(`PIWORK_PERF method=${method} session=${sessionId} ${fields}`);
 }
 
-async function handleRequest(request: HostRequest): Promise<HostResponse> {
-  if (request.method === "rtk.get" || request.method === "rtk.action") {
-    const params = request.params ?? {};
-    if (request.method === "rtk.action" && typeof params.action !== "string") throw new Error("RTK action requires a string action");
-    const result = request.method === "rtk.get"
-      ? await rtkCoordinator.snapshot(params.checkLatest === true)
-      : await rtkCoordinator.action(params.action as string);
-    return { version: PROTOCOL_VERSION, kind: "response", id: request.id, ok: true, result };
-  }
-  if (request.method === "computerUse.verify") {
-    return { version: PROTOCOL_VERSION, kind: "response", id: request.id, ok: true,
-      result: await computerUseCoordinator.verify() };
-  }
-  if (request.method === "computerUse.get" || request.method === "computerUse.action") {
-    const params = request.params ?? {};
-    let result: ComputerUseSnapshot;
-    if (request.method === "computerUse.get") result = params.check === true
-      ? await computerUseCoordinator.check() : computerUseCoordinator.snapshot();
-    else {
-      switch (params.action) {
-        case "enable": result = await computerUseCoordinator.setEnabled(true); break;
-        case "disable": result = await computerUseCoordinator.setEnabled(false); break;
-        case "check": result = await computerUseCoordinator.check(); break;
-        case "recheck": result = await computerUseCoordinator.recheck(params.force === true); break;
-        case "accessibility": case "screenRecording": result = await computerUseCoordinator.permission(params.action); break;
-        case "stop": result = computerUseCoordinator.stop(); break;
-        default: throw new Error("Unknown computer use action");
-      }
-    }
-    return { version: PROTOCOL_VERSION, kind: "response", id: request.id, ok: true, result };
-  }
-  if (request.method.startsWith("mcp.")) {
-    const params = request.params ?? {};
-    if (request.method === "mcp.list") {
-      return { version: PROTOCOL_VERSION, kind: "response", id: request.id, ok: true, result: mcpCoordinator.snapshot() };
-    }
-    if (request.method === "mcp.save") {
-      if (typeof params.name !== "string" || typeof params.configurationJSON !== "string"
-        || typeof params.allowInChat !== "boolean" || !Array.isArray(params.readOnlyTools)
-        || !params.readOnlyTools.every((value) => typeof value === "string")) throw new Error("Invalid MCP server settings");
-      mcpCoordinator.save(params.name, params.configurationJSON, { allowInChat: params.allowInChat, readOnlyTools: params.readOnlyTools });
-      await sessionRegistry.reloadExtensions();
-    } else if (request.method === "mcp.import") {
-      if (typeof params.configurationJSON !== "string") throw new Error("MCP import requires JSON configuration");
-      mcpCoordinator.importConfiguration(params.configurationJSON);
-      await sessionRegistry.reloadExtensions();
-    } else if (request.method === "mcp.action") {
-      if (typeof params.name !== "string") throw new Error("MCP action requires a server name");
-      switch (params.action) {
-        case "check":
-          mcpCoordinator.startCheck(params.name);
-          await sessionRegistry.reloadExtensions();
-          break;
-        case "enable": case "disable":
-          mcpCoordinator.setEnabled(params.name, params.action === "enable");
-          await sessionRegistry.reloadExtensions();
-          break;
-        case "remove":
-          mcpCoordinator.remove(params.name);
-          await sessionRegistry.reloadExtensions();
-          break;
-        case "login": mcpCoordinator.startLogin(params.name); break;
-        case "cancelLogin": mcpCoordinator.cancelLogin(params.name); break;
-        case "completeLogin":
-          if (typeof params.redirectURL !== "string") throw new Error("MCP login requires a callback URL");
-          mcpCoordinator.completeLogin(params.redirectURL);
-          break;
-        case "logout":
-          mcpCoordinator.logout(params.name);
-          await sessionRegistry.reloadExtensions();
-          break;
-        default: throw new Error("Unknown MCP action");
-      }
-    } else throw new Error("Unknown MCP request");
-    return { version: PROTOCOL_VERSION, kind: "response", id: request.id, ok: true, result: mcpCoordinator.snapshot() };
-  }
-  if (request.method === "settings.get") {
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: getAgentSettingsCoordinator().snapshot(),
-    };
-  }
+/** One entry per wire method: handlers own validation and translation; the dispatcher owns neither. */
+type HostHandler = (request: HostRequest) => unknown | Promise<unknown>;
 
-  if (request.method === "settings.update") {
+const handlers: Record<string, HostHandler> = {
+  "rtk.get": handleRtk,
+  "rtk.action": handleRtk,
+  "computerUse.get": handleComputerUse,
+  "computerUse.action": handleComputerUse,
+  "mcp.list": handleMcp,
+  "mcp.save": handleMcp,
+  "mcp.import": handleMcp,
+  "mcp.action": handleMcp,
+  "session.compact": handleCompaction,
+  "session.cancelCompaction": handleCompaction,
+  "computerUse.verify": async () => {
+    return await computerUseCoordinator.verify();
+  },
+  "settings.get": async () => {
+    return getAgentSettingsCoordinator().snapshot();
+  },
+  "settings.update": async (request) => {
     const patch = parseAgentSettingsPatch(request.params?.patch);
     if (patch.defaultModel) {
       const model = (await getModelRuntime()).getModel(
@@ -413,41 +358,23 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
         );
       }
     }
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: await getAgentSettingsCoordinator().update(patch),
-    };
-  }
+    return await getAgentSettingsCoordinator().update(patch);
+  },
 
-  if (request.method === "extensions.listInstalled") {
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: await getExtensionPackagesCoordinator().list(),
-    };
-  }
+  "extensions.listInstalled": async () => {
+    return await getExtensionPackagesCoordinator().list();
+  },
 
-  if (request.method === "extensions.install") {
+  "extensions.install": async (request) => {
     const source = parseCatalogExtensionSource(request.params);
     const snapshot = await getExtensionPackagesCoordinator().install(source);
     return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: {
         ...snapshot,
         reload: await sessionRegistry.reloadExtensions(),
-      },
-    };
-  }
+      };
+  },
 
-  if (request.method === "extensions.setEnabled") {
+  "extensions.setEnabled": async (request) => {
     const { source, scope } = parseExtensionPackageTarget(request.params);
     const enabled = request.params?.enabled;
     if (typeof enabled !== "boolean") {
@@ -459,58 +386,34 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
       enabled,
     );
     return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: {
         ...snapshot,
         reload: await sessionRegistry.reloadExtensions(),
-      },
-    };
-  }
+      };
+  },
 
-  if (request.method === "extensions.update") {
+  "extensions.update": async (request) => {
     const { source } = parseExtensionPackageTarget(request.params);
     const snapshot = await getExtensionPackagesCoordinator().update(source);
     return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: {
         ...snapshot,
         reload: await sessionRegistry.reloadExtensions(),
-      },
-    };
-  }
+      };
+  },
 
-  if (request.method === "extensions.remove") {
+  "extensions.remove": async (request) => {
     const { source, scope } = parseExtensionPackageTarget(request.params);
     const snapshot = await getExtensionPackagesCoordinator().remove(source, scope);
     return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: {
         ...snapshot,
         reload: await sessionRegistry.reloadExtensions(),
-      },
-    };
-  }
+      };
+  },
 
-  if (request.method === "extensions.settings.list") {
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: await getExtensionSettingsCoordinator().list(),
-    };
-  }
+  "extensions.settings.list": async () => {
+    return await getExtensionSettingsCoordinator().list();
+  },
 
-  if (request.method === "extensions.settings.update") {
+  "extensions.settings.update": async (request) => {
     const { source, scope, changes } = parseExtensionSettingsUpdate(request.params);
     const settings = await getExtensionSettingsCoordinator().update(
       source,
@@ -518,16 +421,10 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
       changes,
     );
     await sessionRegistry.reloadExtensions();
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: settings,
-    };
-  }
+    return settings;
+  },
 
-  if (request.method === "sessions.list") {
+  "sessions.list": async (request) => {
     const cwd = request.params?.cwd;
     const sessionDirectory = request.params?.sessionDirectory;
     if (
@@ -541,52 +438,28 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
       typeof cwd === "string" ? cwd : undefined,
       sessionDirectory as string | undefined,
     );
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: { sessions },
-    };
-  }
+    return { sessions };
+  },
 
-  if (request.method === "git.branches") {
+  "git.branches": async (request) => {
     const cwd = request.params?.cwd;
     if (typeof cwd !== "string") {
       throw new Error("git.branches requires a string cwd");
     }
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: await inspectGitBranches(cwd),
-    };
-  }
+    return await inspectGitBranches(cwd);
+  },
 
-  if (request.method === "models.list") {
+  "models.list": async () => {
     const models = await listAvailableModels(await getModelRuntime());
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: { models },
-    };
-  }
+    return { models };
+  },
 
-  if (request.method === "providers.list") {
+  "providers.list": async () => {
     const providers = await listProviderSnapshots(await getModelRuntime());
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: { providers },
-    };
-  }
+    return { providers };
+  },
 
-  if (request.method === "auth.start") {
+  "auth.start": async (request) => {
     const flowId = request.params?.flowId;
     const providerId = request.params?.providerId;
     const method = request.params?.method;
@@ -598,16 +471,10 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
       throw new Error("auth.start requires string flowId, providerId, and a valid method");
     }
 
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: (await getProviderAuthCoordinator()).start({ flowId, providerId, method }),
-    };
-  }
+    return (await getProviderAuthCoordinator()).start({ flowId, providerId, method });
+  },
 
-  if (request.method === "auth.respond") {
+  "auth.respond": async (request) => {
     const flowId = request.params?.flowId;
     const promptId = request.params?.promptId;
     const value = request.params?.value;
@@ -615,31 +482,19 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
       throw new Error("auth.respond requires string flowId, promptId, and value");
     }
 
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: (await getProviderAuthCoordinator()).respond({ flowId, promptId, value }),
-    };
-  }
+    return (await getProviderAuthCoordinator()).respond({ flowId, promptId, value });
+  },
 
-  if (request.method === "auth.cancel") {
+  "auth.cancel": async (request) => {
     const flowId = request.params?.flowId;
     if (typeof flowId !== "string") {
       throw new Error("auth.cancel requires a string flowId");
     }
 
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: (await getProviderAuthCoordinator()).cancel(flowId),
-    };
-  }
+    return (await getProviderAuthCoordinator()).cancel(flowId);
+  },
 
-  if (request.method === "auth.logout") {
+  "auth.logout": async (request) => {
     const providerId = request.params?.providerId;
     if (typeof providerId !== "string") {
       throw new Error("auth.logout requires a string providerId");
@@ -657,18 +512,12 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
     }
 
     return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: {
         removed: before.status.canDisconnect,
         provider,
-      },
-    };
-  }
+      };
+  },
 
-  if (request.method === "session.createDraft") {
+  "session.createDraft": async (request) => {
     const cwd = request.params?.cwd;
     const sessionDirectory = request.params?.sessionDirectory;
     const profile = request.params?.profile ?? "work";
@@ -713,16 +562,10 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
     timings.acpState = performance.now() - acpStateStartedAt;
     timings.total = performance.now() - requestStartedAt;
     reportHostTimings("session.createDraft", draft.summary.id, timings);
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: { session: draft.summary, ...state },
-    };
-  }
+    return { session: draft.summary, ...state };
+  },
 
-  if (request.method === "session.open") {
+  "session.open": async (request) => {
     let path = request.params?.path;
     const sessionId = request.params?.sessionId;
     const cwd = request.params?.cwd;
@@ -764,17 +607,11 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
         timings.total = performance.now() - requestStartedAt;
         reportHostTimings("session.open", live.id, timings);
         return {
-          version: PROTOCOL_VERSION,
-          kind: "response",
-          id: request.id,
-          ok: true,
-          result: {
             sessionId: live.id,
             path: live.path,
             cwd: live.cwd,
             ...liveState,
-          },
-        };
+          };
       }
       const catalogStartedAt = performance.now();
       const summary = (await sessionCatalog.list(cwd as string, sessionDirectory as string | undefined))
@@ -797,17 +634,11 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
       timings.total = performance.now() - requestStartedAt;
       reportHostTimings("session.open", existing.id, timings);
       return {
-        version: PROTOCOL_VERSION,
-        kind: "response",
-        id: request.id,
-        ok: true,
-        result: {
           sessionId: existing.id,
           path: existing.path,
           cwd: existing.cwd,
           ...state,
-        },
-      };
+        };
     }
     const handle = await createPiSessionHandle({
       sessionManager: manager,
@@ -834,20 +665,14 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
     timings.total = performance.now() - requestStartedAt;
     reportHostTimings("session.open", manager.getSessionId(), timings);
     return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: {
         sessionId: manager.getSessionId(),
         path: manager.getSessionFile(),
         cwd: manager.getCwd(),
         ...state,
-      },
-    };
-  }
+      };
+  },
 
-  if (request.method === "session.preview") {
+  "session.preview": async (request) => {
     const path = request.params?.path;
     const sessionDirectory = request.params?.sessionDirectory;
     const profile = request.params?.profile ?? "work";
@@ -874,31 +699,19 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
     timings.preview = performance.now() - previewStartedAt;
     timings.total = performance.now() - requestStartedAt;
     reportHostTimings("session.preview", manager.getSessionId(), timings);
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: snapshot,
-    };
-  }
+    return snapshot;
+  },
 
-  if (request.method === "session.snapshot") {
+  "session.snapshot": async (request) => {
     const sessionId = request.params?.sessionId;
     if (typeof sessionId !== "string") {
       throw new Error("session.snapshot requires a string sessionId");
     }
 
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: sessionRegistry.snapshot(sessionId),
-    };
-  }
+    return sessionRegistry.snapshot(sessionId);
+  },
 
-  if (request.method === "session.exportHtml") {
+  "session.exportHtml": async (request) => {
     const sessionId = request.params?.sessionId;
     const path = request.params?.path;
     const sessionDirectory = request.params?.sessionDirectory;
@@ -926,13 +739,7 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
       if (path !== sessionId && existing.path !== path) {
         throw new Error(`Session path does not match open session: ${sessionId}`);
       }
-      return {
-        version: PROTOCOL_VERSION,
-        kind: "response",
-        id: request.id,
-        ok: true,
-        result: await sessionRegistry.exportHtml(sessionId, outputPath),
-      };
+      return await sessionRegistry.exportHtml(sessionId, outputPath);
     }
 
     const resolvedPath = await sessionCatalog.resolvePath(sessionId, path, sessionDirectory);
@@ -951,19 +758,13 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
       settingsManager: createAgentSettingsManager(manager.getCwd(), Bun.env),
     });
     try {
-      return {
-        version: PROTOCOL_VERSION,
-        kind: "response",
-        id: request.id,
-        ok: true,
-        result: { sessionId, path: await handle.exportHtml(outputPath) },
-      };
+      return { sessionId, path: await handle.exportHtml(outputPath) };
     } finally {
       handle.dispose();
     }
-  }
+  },
 
-  if (request.method === "session.transcriptPage") {
+  "session.transcriptPage": async (request) => {
     const sessionId = request.params?.sessionId;
     const cursor = request.params?.cursor;
     const limit = request.params?.limit;
@@ -979,90 +780,49 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
       );
     }
 
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: sessionRegistry.transcriptPage(sessionId, cursor, limit as number),
-    };
-  }
+    return sessionRegistry.transcriptPage(sessionId, cursor, limit as number);
+  },
 
-  if (request.method === "session.toolOutput") {
+  "session.toolOutput": async (request) => {
     const sessionId = request.params?.sessionId;
     const toolCallId = request.params?.toolCallId;
     if (typeof sessionId !== "string" || typeof toolCallId !== "string") {
       throw new Error("session.toolOutput requires string sessionId and toolCallId");
     }
     return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: {
         sessionId,
         toolCallId,
         output: sessionRegistry.toolOutput(sessionId, toolCallId),
-      },
-    };
-  }
+      };
+  },
 
-  if (request.method === "session.rename") {
+  "session.rename": async (request) => {
     const sessionId = request.params?.sessionId;
     const title = request.params?.title;
     if (typeof sessionId !== "string" || typeof title !== "string" || title.trim().length === 0) {
       throw new Error("session.rename requires a string sessionId and non-empty title");
     }
 
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: sessionRegistry.rename(sessionId, title.trim()),
-    };
-  }
+    return sessionRegistry.rename(sessionId, title.trim());
+  },
 
-  if (request.method === "session.setGitBranch") {
+  "session.setGitBranch": async (request) => {
     const sessionId = request.params?.sessionId;
     const branch = request.params?.branch;
     if (typeof sessionId !== "string" || typeof branch !== "string" || !branch.trim()) {
       throw new Error("session.setGitBranch requires a string sessionId and non-empty branch");
     }
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: sessionRegistry.setGitBranch(sessionId, branch),
-    };
-  }
-
-  if (request.method === "session.compact" || request.method === "session.cancelCompaction") {
-    const { sessionId, instructions } = (request.params ?? {}) as { sessionId?: unknown; instructions?: unknown };
-    if (typeof sessionId !== "string" || (instructions !== undefined && typeof instructions !== "string")) {
-      throw new Error("Compaction requires sessionId and optional string instructions");
-    }
-    if (request.method === "session.compact") await sessionRegistry.compact(sessionId, instructions as string | undefined);
-    else sessionRegistry.cancelCompaction(sessionId);
-    return { version: PROTOCOL_VERSION, kind: "response", id: request.id, ok: true, result: { sessionId } };
-  }
-
-  if (request.method === "session.commands") {
+    return sessionRegistry.setGitBranch(sessionId, branch);
+  },
+  "session.commands": async (request) => {
     const sessionId = request.params?.sessionId;
     if (typeof sessionId !== "string") {
       throw new Error("session.commands requires a string sessionId");
     }
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: { commands: sessionRegistry.commands(sessionId) },
-    };
-  }
+    return { commands: sessionRegistry.commands(sessionId) };
+  },
 
-  if (request.method === "session.setModel") {
+  "session.setModel": async (request) => {
     const sessionId = request.params?.sessionId;
     const provider = request.params?.provider;
     const modelId = request.params?.modelId;
@@ -1070,16 +830,10 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
       throw new Error("session.setModel requires string sessionId, provider, and modelId");
     }
 
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: await sessionRegistry.setModel(sessionId, provider, modelId),
-    };
-  }
+    return await sessionRegistry.setModel(sessionId, provider, modelId);
+  },
 
-  if (request.method === "session.setConfigOption") {
+  "session.setConfigOption": async (request) => {
     const sessionId = request.params?.sessionId;
     const configId = request.params?.configId;
     const value = request.params?.value;
@@ -1102,16 +856,10 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
         `Unsupported session config option: ${configId}`,
       );
     }
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: { configOptions: (await acpSessionState(sessionId)).configOptions },
-    };
-  }
+    return { configOptions: (await acpSessionState(sessionId)).configOptions };
+  },
 
-  if (request.method === "session.setThinkingLevel") {
+  "session.setThinkingLevel": async (request) => {
     const sessionId = request.params?.sessionId;
     const thinkingLevel = request.params?.thinkingLevel;
     if (typeof sessionId !== "string" || !isThinkingLevel(thinkingLevel)) {
@@ -1120,16 +868,10 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
       );
     }
 
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: sessionRegistry.setThinkingLevel(sessionId, thinkingLevel),
-    };
-  }
+    return sessionRegistry.setThinkingLevel(sessionId, thinkingLevel);
+  },
 
-  if (request.method === "session.setModelOption") {
+  "session.setModelOption": async (request) => {
     const sessionId = request.params?.sessionId;
     const option = request.params?.option;
     const enabled = request.params?.enabled;
@@ -1139,32 +881,20 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
       );
     }
 
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: await sessionRegistry.setModelOption(sessionId, option, enabled),
-    };
-  }
+    return await sessionRegistry.setModelOption(sessionId, option, enabled);
+  },
 
-  if (request.method === "session.setAccessMode") {
+  "session.setAccessMode": async (request) => {
     const sessionId = request.params?.sessionId;
     const accessMode = request.params?.accessMode;
     if (typeof sessionId !== "string" || !isAccessMode(accessMode) || accessMode === "none") {
       throw new Error("session.setAccessMode requires a string sessionId and a Work access mode");
     }
 
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: sessionRegistry.setAccessMode(sessionId, accessMode),
-    };
-  }
+    return sessionRegistry.setAccessMode(sessionId, accessMode);
+  },
 
-  if (request.method === "session.prompt") {
+  "session.prompt": async (request) => {
     const sessionId = request.params?.sessionId;
     const turnId = request.params?.turnId;
     const text = request.params?.text;
@@ -1173,16 +903,10 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
     }
     const images = parsePromptImages(request.params?.images);
 
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: sessionRegistry.prompt(sessionId, turnId, text, images),
-    };
-  }
+    return sessionRegistry.prompt(sessionId, turnId, text, images);
+  },
 
-  if (request.method === "session.enqueueInput") {
+  "session.enqueueInput": async (request) => {
     const { sessionId, inputId, text, runningBehavior } = request.params ?? {};
     if (typeof sessionId !== "string" || typeof inputId !== "string" || !inputId
       || typeof text !== "string" || (runningBehavior !== "steer" && runningBehavior !== "followUp")) {
@@ -1193,17 +917,16 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
     const result = await sessionRegistry.enqueueInput(sessionId, {
       id: inputId, text, images, behavior: runningBehavior,
     });
-    return { version: PROTOCOL_VERSION, kind: "response", id: request.id, ok: true, result };
-  }
+    return result;
+  },
 
-  if (request.method === "session.clearInputQueue") {
+  "session.clearInputQueue": async (request) => {
     const sessionId = request.params?.sessionId;
     if (typeof sessionId !== "string") throw new Error("session.clearInputQueue requires sessionId");
-    return { version: PROTOCOL_VERSION, kind: "response", id: request.id, ok: true,
-      result: await sessionRegistry.clearInputQueue(sessionId) };
-  }
+    return await sessionRegistry.clearInputQueue(sessionId);
+  },
 
-  if (request.method === "session.abort") {
+  "session.abort": async (request) => {
     const sessionId = request.params?.sessionId;
     if (typeof sessionId !== "string") {
       throw new Error("session.abort requires a string sessionId");
@@ -1211,16 +934,10 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
 
     elicitationBroker.cancelSession(sessionId);
     await sessionRegistry.abort(sessionId);
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: { aborted: true, sessionId },
-    };
-  }
+    return { aborted: true, sessionId };
+  },
 
-  if (request.method === "session.close") {
+  "session.close": async (request) => {
     const sessionId = request.params?.sessionId;
     if (typeof sessionId !== "string") {
       throw new Error("session.close requires a string sessionId");
@@ -1228,16 +945,10 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
 
     elicitationBroker.cancelSession(sessionId);
     await sessionRegistry.closeSession(sessionId);
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: { closed: true, sessionId },
-    };
-  }
+    return { closed: true, sessionId };
+  },
 
-  if (request.method === "session.delete") {
+  "session.delete": async (request) => {
     const sessionId = request.params?.sessionId;
     let cwd = request.params?.cwd;
     const sessionDirectory = request.params?.sessionDirectory;
@@ -1268,16 +979,98 @@ async function handleRequest(request: HostRequest): Promise<HostResponse> {
       await sessionRegistry.closeSession(sessionId);
     }
     await sessionCatalog.delete(sessionId, cwd, sessionDirectory, openSession);
-    return {
-      version: PROTOCOL_VERSION,
-      kind: "response",
-      id: request.id,
-      ok: true,
-      result: { deleted: true, sessionId },
-    };
-  }
+    return { deleted: true, sessionId };
+  },
+};
 
-  throw new HostRequestError("method_not_found", `Unsupported method: ${request.method}`);
+async function handleRequest(request: HostRequest): Promise<unknown> {
+  const handler = handlers[request.method];
+  if (!handler) throw new HostRequestError("method_not_found", `Unsupported method: ${request.method}`);
+  return handler(request);
+}
+
+async function handleRtk(request: HostRequest): Promise<unknown> {
+  const params = request.params ?? {};
+  if (request.method === "rtk.action" && typeof params.action !== "string") throw new Error("RTK action requires a string action");
+  const result = request.method === "rtk.get"
+    ? await rtkCoordinator.snapshot(params.checkLatest === true)
+    : await rtkCoordinator.action(params.action as string);
+  return result;
+}
+
+async function handleComputerUse(request: HostRequest): Promise<unknown> {
+  const params = request.params ?? {};
+  let result: ComputerUseSnapshot;
+  if (request.method === "computerUse.get") result = params.check === true
+    ? await computerUseCoordinator.check() : computerUseCoordinator.snapshot();
+  else {
+    switch (params.action) {
+      case "enable": result = await computerUseCoordinator.setEnabled(true); break;
+      case "disable": result = await computerUseCoordinator.setEnabled(false); break;
+      case "check": result = await computerUseCoordinator.check(); break;
+      case "recheck": result = await computerUseCoordinator.recheck(params.force === true); break;
+      case "accessibility": case "screenRecording": result = await computerUseCoordinator.permission(params.action); break;
+      case "stop": result = computerUseCoordinator.stop(); break;
+      default: throw new Error("Unknown computer use action");
+    }
+  }
+  return result;
+}
+
+async function handleMcp(request: HostRequest): Promise<unknown> {
+  const params = request.params ?? {};
+  if (request.method === "mcp.list") {
+    return mcpCoordinator.snapshot();
+  }
+  if (request.method === "mcp.save") {
+    if (typeof params.name !== "string" || typeof params.configurationJSON !== "string"
+      || typeof params.allowInChat !== "boolean" || !Array.isArray(params.readOnlyTools)
+      || !params.readOnlyTools.every((value) => typeof value === "string")) throw new Error("Invalid MCP server settings");
+    mcpCoordinator.save(params.name, params.configurationJSON, { allowInChat: params.allowInChat, readOnlyTools: params.readOnlyTools });
+    await sessionRegistry.reloadExtensions();
+  } else if (request.method === "mcp.import") {
+    if (typeof params.configurationJSON !== "string") throw new Error("MCP import requires JSON configuration");
+    mcpCoordinator.importConfiguration(params.configurationJSON);
+    await sessionRegistry.reloadExtensions();
+  } else if (request.method === "mcp.action") {
+    if (typeof params.name !== "string") throw new Error("MCP action requires a server name");
+    switch (params.action) {
+      case "check":
+        mcpCoordinator.startCheck(params.name);
+        await sessionRegistry.reloadExtensions();
+        break;
+      case "enable": case "disable":
+        mcpCoordinator.setEnabled(params.name, params.action === "enable");
+        await sessionRegistry.reloadExtensions();
+        break;
+      case "remove":
+        mcpCoordinator.remove(params.name);
+        await sessionRegistry.reloadExtensions();
+        break;
+      case "login": mcpCoordinator.startLogin(params.name); break;
+      case "cancelLogin": mcpCoordinator.cancelLogin(params.name); break;
+      case "completeLogin":
+        if (typeof params.redirectURL !== "string") throw new Error("MCP login requires a callback URL");
+        mcpCoordinator.completeLogin(params.redirectURL);
+        break;
+      case "logout":
+        mcpCoordinator.logout(params.name);
+        await sessionRegistry.reloadExtensions();
+        break;
+      default: throw new Error("Unknown MCP action");
+    }
+  }
+  return mcpCoordinator.snapshot();
+}
+
+async function handleCompaction(request: HostRequest): Promise<unknown> {
+  const { sessionId, instructions } = (request.params ?? {}) as { sessionId?: unknown; instructions?: unknown };
+  if (typeof sessionId !== "string" || (instructions !== undefined && typeof instructions !== "string")) {
+    throw new Error("Compaction requires sessionId and optional string instructions");
+  }
+  if (request.method === "session.compact") await sessionRegistry.compact(sessionId, instructions as string | undefined);
+  else sessionRegistry.cancelCompaction(sessionId);
+  return { sessionId };
 }
 
 function getModelRuntime(): Promise<ModelRuntime> {
@@ -1316,8 +1109,9 @@ function startRequiredExtensionSetup(handle: PiSessionHandle): void {
   // A desktop session must remain usable without npm or a working registry.
   // Install in the background once, and reload only through the registry's
   // idle/deferred boundary. A later session or explicit install can retry.
-  const setup = requiredExtensionSetup ??= getExtensionPackagesCoordinator().prepareRequired()
+  requiredExtensionSetup ??= getExtensionPackagesCoordinator().prepareRequired()
     .then(async (changed) => { if (changed) await sessionRegistry.reloadExtensions(); });
+  const setup = requiredExtensionSetup;
   void setup.catch(() => {
     if (requiredExtensionSetup === setup) requiredExtensionSetup = undefined;
     handle.setExtensionStatus("pi-work.extension-setup",
@@ -1540,8 +1334,7 @@ async function handleLine(line: string): Promise<void> {
     }
 
     const internalRequest = normalizeACPRequest(request);
-    const response = await handleRequest(internalRequest);
-    let result = adaptLegacyResultToACP(request.method, unwrapLegacyResult(response));
+    let result = adaptLegacyResultToACP(request.method, await handleRequest(internalRequest));
     if (request.method === "session/prompt") {
       const sessionId = internalRequest.params?.sessionId;
       const turnId = internalRequest.params?.turnId;
@@ -1579,16 +1372,6 @@ async function handleLine(line: string): Promise<void> {
     };
     writeRawStdout(encodeACPMessage(response));
   }
-}
-
-function unwrapLegacyResult(response: HostResponse): unknown {
-  if (!response.ok) {
-    throw new HostRequestError(
-      response.error?.code ?? "request_failed",
-      response.error?.message ?? "Agent Host request failed",
-    );
-  }
-  return response.result;
 }
 
 function normalizeACPRequest(request: ACPRequest): HostRequest {
