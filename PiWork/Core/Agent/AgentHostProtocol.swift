@@ -97,7 +97,7 @@ struct AgentHostRuntimeInfo: Codable, Equatable {
     let piVersion: String
 }
 
-struct AgentHostHelloPayload: Decodable, Equatable {
+struct AgentHostHelloPayload: Equatable {
     let hostVersion: String
     let piVersion: String
     let capabilities: [String]
@@ -110,13 +110,6 @@ struct AgentHostHelloPayload: Decodable, Equatable {
 
     func supportsPiWorkCapability(_ capability: AgentHostPiWorkCapability) -> Bool {
         piWorkCapabilities.contains(capability)
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case hostVersion
-        case piVersion
-        case capabilities
-        case runtime
     }
 
     init(
@@ -137,17 +130,6 @@ struct AgentHostHelloPayload: Decodable, Equatable {
         self.runtime = runtime
         self.piWorkCapabilities = piWorkCapabilities
             ?? (supportsPiWorkExtensions ? AgentHostPiWorkCapability.all : [])
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(
-            hostVersion: try container.decode(String.self, forKey: .hostVersion),
-            piVersion: try container.decode(String.self, forKey: .piVersion),
-            capabilities: try container.decode([String].self, forKey: .capabilities),
-            supportsPiWorkExtensions: true,
-            runtime: try container.decodeIfPresent(AgentHostRuntimeInfo.self, forKey: .runtime)
-        )
     }
 }
 
@@ -1411,7 +1393,6 @@ struct AgentHostModelsChangedPayload: Decodable, Equatable {
 }
 
 enum AgentHostServerEvent: Equatable {
-    case hostHello(AgentHostHelloPayload)
     case sessionStateChanged(AgentHostSessionStateChangedPayload)
     case sessionCompactionChanged(AgentHostCompactionChangedPayload)
     case sessionInputQueueChanged(AgentHostInputQueuePayload)
@@ -1478,12 +1459,6 @@ enum AgentHostServerEvent: Equatable {
         }
 
         switch header.event {
-        case "host.hello":
-            let event = try decoder.decode(
-                AgentHostEvent<AgentHostHelloPayload>.self,
-                from: data
-            )
-            return .hostHello(event.payload)
         case "session.compactionChanged":
             return .sessionCompactionChanged(try decoder.decode(AgentHostEvent<AgentHostCompactionChangedPayload>.self, from: data).payload)
         case "session.inputQueueChanged":

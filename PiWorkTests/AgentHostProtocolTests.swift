@@ -1755,69 +1755,6 @@ final class AgentHostProtocolTests: XCTestCase {
         )
     }
 
-    func testDecodesHostHelloEvent() throws {
-        let data = Data(
-            #"""
-            {
-                "version": 1,
-                "kind": "event",
-                "event": "host.hello",
-                "payload": {
-                    "hostVersion": "0.1.0",
-                    "piVersion": "0.83.0",
-                    "capabilities": [
-                        "sessions.list"
-                    ]
-                }
-            }
-            """#.utf8
-        )
-
-        let event = try JSONDecoder().decode(
-            AgentHostEvent<AgentHostHelloPayload>.self,
-            from: data
-        )
-
-        XCTAssertEqual(event.version, 1)
-        XCTAssertEqual(event.event, "host.hello")
-        XCTAssertEqual(event.payload.hostVersion, "0.1.0")
-        XCTAssertEqual(event.payload.piVersion, "0.83.0")
-        XCTAssertEqual(event.payload.capabilities, ["sessions.list"])
-    }
-
-    func testServerEventDecoderDecodesHostHello() throws {
-        let data = Data(
-            #"""
-            {
-                "version": 1,
-                "kind": "event",
-                "event": "host.hello",
-                "payload": {
-                    "hostVersion": "0.1.0",
-                    "piVersion": "0.83.0",
-                    "capabilities": [
-                        "sessions.list"
-                    ]
-                }
-            }
-            """#.utf8
-        )
-
-        let event = try AgentHostServerEvent.decode(from: data)
-
-        XCTAssertEqual(
-            event,
-            .hostHello(
-                AgentHostHelloPayload(
-                    hostVersion: "0.1.0",
-                    piVersion: "0.83.0",
-                    capabilities: ["sessions.list"],
-                    supportsPiWorkExtensions: true
-                )
-            )
-        )
-    }
-
     func testUnknownEventRemainsForwardCompatible() throws {
         let data = Data(#"{"version":1,"kind":"event","event":"session.future","payload":{"newField":true}}"#.utf8)
 

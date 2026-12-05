@@ -483,8 +483,7 @@ struct ProviderAuthReducer {
             }
             self.flow = flow
             return [.reloadProviders]
-        case .hostHello,
-             .sessionStateChanged,
+        case .sessionStateChanged,
              .sessionCompactionChanged,
              .sessionInputQueueChanged,
              .sessionInputDelivered,

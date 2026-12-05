@@ -1085,8 +1085,7 @@ struct SessionStoreReducer {
             }
         case .sessionExtensionWidgetChanged(let payload):
             record.acpState.extensionWidgets[payload.key] = payload.widget
-        case .hostHello,
-             .authPrompt,
+        case .authPrompt,
              .authPromptCancelled,
              .authNotice,
              .authFinished,
@@ -1143,8 +1142,7 @@ struct SessionStoreReducer {
             return (payload.sessionId, payload.sequence)
         case .sessionExtensionWidgetChanged(let payload):
             return (payload.sessionId, payload.sequence)
-        case .hostHello,
-             .authPrompt,
+        case .authPrompt,
              .authPromptCancelled,
              .authNotice,
              .authFinished,
