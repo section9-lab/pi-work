@@ -78,19 +78,6 @@ export type ACPSessionUpdate = {
   [key: string]: unknown;
 };
 
-export type ACPDecodedSessionUpdate = {
-  kind: "session_update";
-  sessionId: string;
-  updateType: string;
-  rawUpdate: ACPSessionUpdate;
-};
-
-export type ACPDecodedMessage =
-  | { kind: "request"; message: ACPRequest }
-  | { kind: "response"; message: ACPResponse }
-  | { kind: "notification"; message: ACPNotification }
-  | ACPDecodedSessionUpdate;
-
 export function clientSupportsFormElicitation(params: unknown): boolean {
   if (!params || typeof params !== "object" || Array.isArray(params)) return false;
   const capabilities = (params as Record<string, unknown>).clientCapabilities;
@@ -357,42 +344,6 @@ export function permissionDecisionFromACPResponse(
   if (value.outcome === "cancelled") return "deny";
   if (value.outcome !== "selected" || typeof value.optionId !== "string") return undefined;
   return value.optionId === "allow-once" ? "allowOnce" : "deny";
-}
-
-export function decodeACPMessage(line: string): ACPDecodedMessage {
-  const message = JSON.parse(line) as Record<string, unknown>;
-  if (message.jsonrpc !== "2.0") {
-    throw new Error("Invalid JSON-RPC version");
-  }
-
-  if (message.method === "session/update") {
-    const params = asRecord(message.params, "session/update params");
-    const sessionId = params.sessionId;
-    const update = asRecord(params.update, "session/update update");
-    const updateType = update.sessionUpdate;
-    if (typeof sessionId !== "string" || typeof updateType !== "string") {
-      throw new Error("session/update requires sessionId and update.sessionUpdate");
-    }
-    return {
-      kind: "session_update",
-      sessionId,
-      updateType,
-      rawUpdate: update as ACPSessionUpdate,
-    };
-  }
-
-  if (typeof message.method === "string") {
-    if (message.id !== undefined) {
-      return { kind: "request", message: message as unknown as ACPRequest };
-    }
-    return { kind: "notification", message: message as unknown as ACPNotification };
-  }
-
-  if (message.id !== undefined || message.error !== undefined || message.result !== undefined) {
-    return { kind: "response", message: message as unknown as ACPResponse };
-  }
-
-  throw new Error("Invalid JSON-RPC message");
 }
 
 function asRecord(value: unknown, label: string): Record<string, unknown> {

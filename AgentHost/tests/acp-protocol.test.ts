@@ -9,7 +9,6 @@ import {
   decodeACPModelValue,
   createACPSessionUpdate,
   createACPEventMetadata,
-  decodeACPMessage,
   encodeACPMessage,
   normalizeACPPromptContent,
   permissionDecisionFromACPResponse,
@@ -75,27 +74,6 @@ describe("ACP v1 JSON-RPC protocol", () => {
           content: { type: "text", text: "hello" },
         },
       },
-    });
-  });
-
-  test("decodes unknown ACP notifications without dropping their raw update", () => {
-    const message = decodeACPMessage(JSON.stringify({
-      jsonrpc: "2.0",
-      method: "session/update",
-      params: {
-        sessionId: "session-1",
-        update: { sessionUpdate: "future_update", value: 42 },
-      },
-    }));
-
-    expect(message).toMatchObject({
-      kind: "session_update",
-      sessionId: "session-1",
-      updateType: "future_update",
-    });
-    expect(message.kind === "session_update" ? message.rawUpdate : undefined).toEqual({
-      sessionUpdate: "future_update",
-      value: 42,
     });
   });
 
