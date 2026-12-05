@@ -10,6 +10,36 @@ permissions:
   contents: read
 
 jobs:
+  agent-host:
+    name: Agent Host lint
+    runs-on: macos-15
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Install Agent Host dependencies
+        working-directory: AgentHost
+        run: bun install --frozen-lockfile --registry=https://registry.npmjs.org
+
+      - name: Lint Agent Host
+        env:
+          LINT_REQUIRED: "1"
+        run: scripts/lint-ts.sh all
+
+      - name: Check formatting of new TypeScript files
+        run: |
+          git fetch --no-tags origin main
+          scripts/lint-ts.sh format-new --check
+
   swiftlint:
     name: SwiftLint budget gate
     runs-on: macos-15

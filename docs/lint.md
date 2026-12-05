@@ -114,6 +114,56 @@ python3 scripts/lint_gate.py check --advisory --report <json> \
 - 本次已用 `swiftlint --fix --only-rule sorted_imports` 一次性清掉 76 条存量，之后 `sorted_imports` 只拦新增。
 - 当前 `.swiftlint.yml` 仍关闭 `trailing_comma`，因为全仓格式化尚未启用。
 
+## TypeScript（Agent Host）
+
+Swift 的预算机制不适用于这里：`AgentHost` 目前**零违规**，所以不需要 baseline，规则直接阻断。
+
+两个工具，分工明确：
+
+- **Biome**（`AgentHost/biome.json`）：格式化 + 便宜的 correctness/style 规则。单二进制、毫秒级，pre-commit 跑得起。
+- **ESLint + typescript-eslint**（`AgentHost/eslint.config.js`）：需要类型信息的规则。全量约 5 秒，只在 pre-commit 的暂存文件和 CI 全量跑。
+
+规则来源不是“推荐列表照抄”，而是这次审计里真实踩过的坑：
+
+| 规则 | 拦住的错误 | 现状 |
+|---|---|---|
+| `@typescript-eslint/no-floating-promises` | 没人 await 的 promise（失败会静默丢失） | 0 违规 |
+| `@typescript-eslint/switch-exhaustiveness-check` | 判别联合漏分支 | 1 处有意保留（见下） |
+| `@typescript-eslint/prefer-readonly` | 本该不可变的字段 | 0 违规 |
+| `no-restricted-syntax: TSAsExpression > TSAsExpression` | `as A as B` 双断言绕过类型系统 | 4 处，全部带理由的 inline 例外 |
+| `no-restricted-syntax: ok === false` | 重新引入死的 `{ ok: false }` 响应分支 | 0 违规 |
+| `@typescript-eslint/no-explicit-any` | `any` | 1 个具名别名 `HeterogeneousToolDefinition` |
+| `@typescript-eslint/no-unused-vars` | 未用参数/变量（`_` 前缀豁免） | 0 违规 |
+
+inline 例外只允许两种写法，且必须写理由：
+
+```ts
+// eslint-disable-next-line no-restricted-syntax -- headless theme implements only what the renderer calls
+// biome-ignore lint/suspicious/noExplicitAny: heterogeneous tool registry
+```
+
+### 命令
+
+- `scripts/lint-ts.sh`：暂存文件（pre-commit 调用）
+- `scripts/lint-ts.sh all`：全仓（CI / `check-local.sh`）
+- `scripts/lint-ts.sh files AgentHost/src/Foo.ts`：指定文件
+- `scripts/lint-ts.sh fix [paths...]`：安全 auto-fix（只做 Biome lint `--write`，不改语义）
+- `scripts/lint-ts.sh format-new [--check]`：只格式化新增文件
+
+`AgentHost/package.json` 里也有等价入口：`bun run lint` / `bun run lint:fix`。
+
+### 格式化策略
+
+和 Swift 一致：**只格式化新增文件**。存量 16k 行不是 formatter-clean，一次性重排会把 blame 冲掉。
+新增文件由 `scripts/lint-ts.sh format-new --check` 在 CI 校验（相对 `origin/main`）。
+
+### 为什么关掉几条
+
+- `no-control-regex`（ESLint）与 `noControlCharactersInRegex`（Biome）：`pi-session-handle.ts` 的 ANSI 转义清洗正则必须匹配 `\u001B` / `\u0007`，这是刻意为之。
+- `noThenProperty`（测试）：扩展配置测试里的 `then:` 是 JSON Schema 关键字，不是 thenable。
+- `noNonNullAssertion` / `noImplicitAnyLet`（仅 `tests/`）：测试夹具里的假对象需要这些写法。
+- `await-thenable`（仅 `tests/`）：夹具故意 `await` 一个 void 帮助函数来固定顺序。
+
 ## 候选规则（暂不阻断）
 
 见 `docs/lint-candidates.md`。目前 `force_unwrapping`、`discouraged_optional_boolean`、`file_name`、`closure_end_indentation` 都只作为影子候选，因为存量或误报成本还不能接受。

@@ -37,6 +37,9 @@ step "Agent Host typecheck"
 step "Agent Host tests"
 (cd AgentHost && bun test)
 
+step "Agent Host lint (Biome + ESLint)"
+LINT_REQUIRED=1 scripts/lint-ts.sh all
+
 step "Release workflow / packaging / appcast unit tests"
 python3 -m unittest scripts/test_agent_runtime_package.py scripts/test_release_workflow.py \
   scripts/test_appcast.py scripts/test_ci_dependencies.py scripts/test_lint_gate.py
