@@ -1,0 +1,58 @@
+{
+  "_comment": [
+    "Streaming render budget for scripts/benchmark-markdown-window.sh.",
+    "Measured 2026-12-05 on MacBook Air (M5, 16 GB), macOS 26.6, staged Release build",
+    "with -DDEBUG (the acceptance probes need it), PERF_RUNS=40a PERF_ITERATIONS=1:",
+    "open_cold_1000 cpu_ms=2094, stream_follow_tail cpu_ms=1997 gap_p95=40.9 gap_max=948,",
+    "stream_reading_history cpu_ms=329 gap_p95=6.6, history_cached_* cpu_ms=2581-2729,",
+    "history_remote_* cpu_ms=2205/2008, switch_cached_* cpu_ms=1960/2365.",
+    "Ratios normalize by this run's open_cold_1000, so the gate does not pin hardware speed.",
+    "Absolute thresholds apply to batch 40 only; batch 100 is checked with ratios."
+  ],
+  "required_scenarios": [
+    "open_cold_1000",
+    "history_cached_1",
+    "history_cached_2",
+    "history_cached_3",
+    "open_warm_1000",
+    "stream_follow_tail",
+    "stream_reading_history",
+    "switch_cached_other",
+    "switch_cached_back",
+    "response_failed",
+    "history_remote_1",
+    "history_remote_2",
+    "open_0",
+    "open_10"
+  ],
+  "absolute_batch": 40,
+  "rules": [
+    {
+      "scenarios": ["stream_follow_tail"],
+      "max_cpu_to_open_cold": 3.0,
+      "max_gap_p95_ms": 150,
+      "max_gap_max_ms": 2000
+    },
+    {
+      "scenarios": ["stream_reading_history"],
+      "max_cpu_to_open_cold": 2.0,
+      "max_gap_p95_ms": 80
+    },
+    {
+      "scenarios": ["history_cached_1", "history_cached_2", "history_cached_3"],
+      "max_cpu_to_open_cold": 6.0
+    },
+    {
+      "scenarios": ["history_remote_1", "history_remote_2"],
+      "max_cpu_to_open_cold": 6.0
+    },
+    {
+      "scenarios": ["switch_cached_other", "switch_cached_back"],
+      "max_cpu_to_open_cold": 3.0
+    },
+    {
+      "scenarios": ["open_cold_1000"],
+      "max_first_frame_ms": 5000
+    }
+  ]
+}

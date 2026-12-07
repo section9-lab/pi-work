@@ -5,6 +5,11 @@ set -euo pipefail
 SOURCE="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="${PI_WORK_MARKDOWN_PERF_ROOT:-$SOURCE/build/MarkdownWindowBenchmark}"
 mkdir -p "$ROOT"
+# Each invocation must be judged on its own logs: stale runs from another batch
+# or an older commit would silently change the budget verdict.
+if [ "${PERF_KEEP_LOGS:-0}" != "1" ]; then
+  rm -f "$ROOT"/run-*.log "$ROOT"/results.json "$ROOT"/summary.md
+fi
 python3 - "$SOURCE" "$ROOT" <<'PY'
 import json, os, pathlib, shutil, sys
 source, target = map(pathlib.Path, sys.argv[1:])
@@ -28,9 +33,10 @@ import PackageDescription
 let package = Package(name: "PiWorkMarkdownPerformance", platforms: [.macOS(.v13)], dependencies: [
  .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
  .package(url: "https://github.com/gonzalezreal/swift-markdown-ui", exact: "2.4.1"),
- .package(url: "https://github.com/mixpanel/mixpanel-swift", revision: "3ad0fb82216978c124b04accac6c9f9eaf848187")
+ .package(url: "https://github.com/mixpanel/mixpanel-swift", revision: "3ad0fb82216978c124b04accac6c9f9eaf848187"),
+ .package(url: "https://github.com/section9-lab/MermaidKit", revision: "0572d98d60430842705adb0469ec5fe55aa9b47f")
 ], targets: [
- .executableTarget(name: "PiWork", dependencies: [.product(name: "Sparkle", package: "Sparkle"), .product(name: "MarkdownUI", package: "swift-markdown-ui"), .product(name: "Mixpanel", package: "mixpanel-swift")]),
+ .executableTarget(name: "PiWork", dependencies: [.product(name: "Sparkle", package: "Sparkle"), .product(name: "MarkdownUI", package: "swift-markdown-ui"), .product(name: "Mixpanel", package: "mixpanel-swift"), .product(name: "MermaidRender", package: "MermaidKit"), .product(name: "MermaidLayout", package: "MermaidKit")]),
  .testTarget(name: "PiWorkTests", dependencies: ["PiWork"])
 ])
 ''')
@@ -63,7 +69,7 @@ text, count = re.subn(r'(struct TranscriptWindow: Equatable \{\n    static let b
 assert count == 1
 if text != path.read_text(): path.write_text(text)
 PY
-  swift build --package-path "$ROOT" -c release --build-tests -Xswiftc -enable-testing -j 4 > "$ROOT/build-$RUN.log" 2>&1
+  swift build --package-path "$ROOT" -c release --build-tests -Xswiftc -enable-testing -Xswiftc -DDEBUG -j 4 > "$ROOT/build-$RUN.log" 2>&1
   BUNDLE="$(find "$ROOT/.build" -type d -ipath '*release/*.xctest' -print -quit)"
   [ -n "$BUNDLE" ] || { echo "Release XCTest bundle not found" >&2; exit 1; }
   mkdir -p "$BUNDLE/Contents/Resources"
@@ -75,5 +81,10 @@ PY
     xcrun xctest -XCTest PiWorkTests.SessionStoreTests/testMarkdownWindowPerformance "$BUNDLE" \
     2>&1 | tee "$ROOT/run-$RUN.log"
 done
-python3 "$SOURCE/scripts/summarize-markdown-benchmark.py" "$ROOT" > "$ROOT/summary.md"
-printf '\nResults: %s/summary.md\n' "$ROOT"
+# The 40/100 comparison summary needs both batches; a single-batch run still
+# gets the budget check, which groups per batch.
+if [ -e "$ROOT/run-40a.log" ] && [ -e "$ROOT/run-100a.log" ]; then
+  python3 "$SOURCE/scripts/summarize-markdown-benchmark.py" "$ROOT" > "$ROOT/summary.md"
+  printf '\nResults: %s/summary.md\n' "$ROOT"
+fi
+python3 "$SOURCE/scripts/check-markdown-budget.py" "$ROOT"

@@ -29,6 +29,19 @@ Regression coverage lives in `SessionStoreTests`, `SessionStoreReducerTests`, `A
 
 `scripts/benchmark-streaming-append.sh` runs the opt-in token-path scaling guard (`PERF_STREAMING_APPEND=1`). It compares 10k vs 40k deltas with a fixed number of publication flushes and prints the ratio plus the saved per-token copy reference; this isolates the append path from wall-clock publication cadence.
 
+`scripts/benchmark-markdown-window.sh` builds the real `ChatView` into a staged
+Release SwiftPM package, drives the deterministic host through open/history/
+streaming/switch scenarios and prints `MARKDOWN_PERF` lines. It now **fails the
+run** when a scenario disappears or a metric leaves the budget in
+`scripts/markdown-budget.json` (checked by `scripts/check-markdown-budget.py`).
+Budgets are ratios against the same run's `open_cold_1000` CPU, so they follow
+machine speed; absolute `gap_p95_ms`/`gap_max_ms` caps apply to batch 40 only.
+Measured 2026-12-05 (M5, macOS 26.6, `PERF_RUNS=40a PERF_ITERATIONS=1`):
+`stream_follow_tail` = 0.98× open-cold CPU, `gap_p95` 63 ms, `gap_max` 985 ms;
+`stream_reading_history` = 0.19×, `gap_p95` 6.8 ms. CI runs the same gate from
+`.github/workflows/chat-performance.yml` on chat-path pull requests, `main`
+pushes and weekdays at 03:00 UTC.
+
 For energy comparisons, use the same transcript/model and compare CPU time during sustained generation, then after completion, with the window both visible and hidden. Include a background session, expanded history, long Markdown/code blocks, manual scrolling, approval, stop/error and navigation during generation. Do not infer a battery-life improvement solely from fewer UI publications; profile the built app on the same workload.
 
 The industry checklist this implementation is measured against, the four costs the benchmarks above do not cover (interactive scrolling, per-event hit testing, eager whole-window layout, settings observation) and the ad-hoc probes used to measure them are in [`chat-performance-gaps.md`](chat-performance-gaps.md).

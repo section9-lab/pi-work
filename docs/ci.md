@@ -43,6 +43,14 @@ The test matrices run with `-retry-tests-on-failure -test-iterations 3`. The App
 ## Release job layout and diagnostics
 Architecture-independent validation runs once on the faster ARM runner: Agent Host type-checking, Bun tests, packaging checks, app-update checks, project-change checks, the pinned SwiftLint budget gate and runtime-recovery checks remain individually timed. Native XCTest and Release packaging each retain ARM64 and Intel matrix coverage.
 
+Chat rendering has its own gate: `.github/workflows/chat-performance.yml`
+builds the real `ChatView` in a staged Release package and runs
+`scripts/benchmark-markdown-window.sh`, which fails when
+`scripts/markdown-budget.json` is exceeded. It is path-filtered to chat sources
+and benchmark scripts, and also runs on `main` and weekdays at 03:00 UTC. The
+job uploads `summary.md`, `results.json`, the per-run logs and the recorded
+environment so a budget change can be argued from numbers.
+
 SwiftLint is also enforced on every pull request and every push to `main` by `.github/workflows/lint.yml`, so a violation is caught before it reaches a release tag. Both jobs install the version pinned in `.swiftlint-version`; a different local version prints a warning and fails when `LINT_REQUIRED=1`.
 
 The test and package matrices run independently, so Debug XCTest compilation no longer blocks the unrelated Release archive. Publishing waits for validation plus every test and package matrix job. This keeps the same release gates while placing the two clean Xcode builds on parallel critical paths.

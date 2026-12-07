@@ -1,0 +1,70 @@
+name: Chat performance
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekdays at 03:00 UTC, so a renderer regression shows up without a PR.
+    - cron: "0 3 * * 1-5"
+  pull_request:
+    paths:
+      - "PiWork/Features/Chat/**"
+      - "PiWork/Core/Agent/SessionStore.swift"
+      - "PiWorkTests/SessionStoreTests.swift"
+      - "scripts/MarkdownWindowPerformance.swift"
+      - "scripts/benchmark-markdown-window.sh"
+      - "scripts/check-markdown-budget.py"
+      - "scripts/markdown-budget.json"
+      - "scripts/summarize-markdown-benchmark.py"
+      - ".github/workflows/chat-performance.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "PiWork/Features/Chat/**"
+      - "PiWork/Core/Agent/SessionStore.swift"
+      - "scripts/MarkdownWindowPerformance.swift"
+      - "scripts/benchmark-markdown-window.sh"
+      - "scripts/markdown-budget.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chat-performance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  markdown-budget:
+    name: Streaming render budget
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    env:
+      # Two batches, one run each: the 40/100 comparison summary needs both,
+      # and the budget check groups every metric per batch.
+      PERF_RUNS: "40a 100a"
+      PERF_ITERATIONS: "2"
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Select Xcode 26
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.0.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Measure the real ChatView renderer
+        run: scripts/benchmark-markdown-window.sh
+
+      - name: Publish benchmark artefacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-performance
+          path: |
+            build/MarkdownWindowBenchmark/summary.md
+            build/MarkdownWindowBenchmark/results.json
+            build/MarkdownWindowBenchmark/run-*.log
+            build/MarkdownWindowBenchmark/environment.txt
+          if-no-files-found: warn
