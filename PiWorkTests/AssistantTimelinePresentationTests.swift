@@ -1156,6 +1156,13 @@ final class AssistantTimelinePresentationTests: XCTestCase {
         // The slot stays 16 pt so the ring aligns with the checkmark icons.
         XCTAssertTrue(spinnerCode.contains(".frame(width: 16, height: 16)"))
         XCTAssertFalse(spinnerCode.contains(".controlSize("))
+        // A free-running SwiftUI animation re-enters the hosting view's layout
+        // and commits a transaction every frame: 2.7% CPU (energy 12-18) for a
+        // 12 pt ring with fault rate near zero. Rotation belongs to the render
+        // server; the app must not drive it.
+        XCTAssertFalse(spinnerCode.contains("TimelineView"), "空闲旋转不能每帧 commit 一次 SwiftUI 事务")
+        XCTAssertTrue(spinnerCode.contains("CAShapeLayer"))
+        XCTAssertTrue(spinnerCode.contains("CABasicAnimation"))
     }
 
     /// Source text without `//` comment lines, so assertions describe code.
